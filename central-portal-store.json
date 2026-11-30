@@ -1,5 +1,5 @@
 {
-  "version": 129,
+  "version": 131,
   "adminPin": "1111",
   "latestAnnouncementId": "",
   "latestAnnouncementUpdatedAt": 1792116948851,
@@ -316,6 +316,19 @@
   "announcements": [],
   "vendorContacts": [
     {
+      "id": "ven-1796024842445",
+      "name": "เมย์ (คลูเซฟ แอร์บ้าน)",
+      "category": "facility",
+      "serviceDescription": "บริการเกี่ยวกับแอร์",
+      "contactPerson": "คุณเมย์",
+      "phone": "082-8923528",
+      "lineId": "082-8923528",
+      "operatingHours": "วันจันทร์ - เสาร์ 08:30 - 17:30 น.",
+      "notes": "✅ ถอดหน้ากากและแผ่นกรองอากาศ ทำความสะอาด\n✅ ถอดถาดน้ำทิ้งและชุดใบสวิง (เท่าที่รุ่นรองรับ)\n✅ ล้างคอยล์เย็นด้วยน้ำแรงดันที่เหมาะสม พร้อมขจัดคราบฝุ่นและเชื้อรา\n✅ ล้างโบลเวอร์ (พัดลมกรงกระรอก) ให้สะอาด\n✅ ล้างถาดรองน้ำทิ้งและตรวจสอบท่อน้ำทิ้ง พร้อมเป่าทำความสะอาดเพื่อป้องกันการอุดตัน\n✅ เช็ดทำความสะอาดตัวเครื่องทั้งภายในและภายนอก\n✅ ตรวจสอบการทำงานของเครื่องหลังล้าง เช่น ความเย็น การระบายน้ำ และเสียงการทำงาน\n✅ วัดอุณหภูมิและทดสอบระบบก่อนส่งมอบงาน\n\nหมายเหตุ\n\nราคาล้างแอร์ไม่รวมการเติมน้ำยาแอร์ หากตรวจพบว่าน้ำยาขาด จะประเมินราคาและแจ้งลูกค้าก่อนดำเนินการทุกครั้ง\nใช้เวลาล้างประมาณ 1.5–2 ชั่วโมง (ขึ้นอยู่กับสภาพเครื่องและความสกปรก)",
+      "isHotline24h": false,
+      "updatedAt": "2026-11-30"
+    },
+    {
       "id": "ven-1791961890129",
       "name": "บริษัท บางมด เอ็นเตอร์ ไพร์ส จำกัด (สำนักงานใหญ่ )",
       "category": "it",
@@ -333,6 +346,22 @@
   ],
   "activityLogs": [
     {
+      "id": "log-1795769241235-nw2xn",
+      "appId": "app-1791453119061",
+      "appName": "ProTrack",
+      "appNameTh": "ระบบติดตามการดำเนินโครงการ AI & IT",
+      "appUrl": "https://script.google.com/macros/s/AKfycbwO2uHhe_A3sqBD9yPCZwv2VBz2v18tuZidyiT9-qbr1eSuk7fFM0edPat_kglftcBz/exec",
+      "category": "it",
+      "deviceId": "dev-mwyenm8c-19ighgd",
+      "clientIp": "192.168.7.126",
+      "workstationHostname": "QISHENG-126",
+      "userName": "General User",
+      "userRole": "user",
+      "timestamp": 1795769241235,
+      "status": "launched",
+      "action": "Launched Web Application"
+    },
+    {
       "id": "log-1791450632424-331uf",
       "appId": "app-1791453119061",
       "appName": "ProTrack",
@@ -343,10 +372,26 @@
       "workstationHostname": "QISHENG-122",
       "userName": "General User",
       "userRole": "user",
-      "timestamp": 1794454222601,
+      "timestamp": 1794881075735,
       "status": "launched",
       "action": "Launched Web Application",
       "deviceId": "dev-mwa424fd-lxfkphr"
+    },
+    {
+      "id": "log-1791450768575-jem12",
+      "appId": "app-1791453119061",
+      "appName": "ProTrack",
+      "appNameTh": "ระบบติดตามการดำเนินโครงการ AI & IT",
+      "appUrl": "https://script.google.com/macros/s/AKfycbwO2uHhe_A3sqBD9yPCZwv2VBz2v18tuZidyiT9-qbr1eSuk7fFM0edPat_kglftcBz/exec",
+      "category": "it",
+      "clientIp": "192.168.7.127",
+      "workstationHostname": "QISHENG-127",
+      "userName": "General User",
+      "userRole": "user",
+      "timestamp": 1794881075251,
+      "status": "launched",
+      "action": "Launched Web Application",
+      "deviceId": "dev-mv62mmj6-1tkaly6"
     },
     {
       "id": "log-1791450639925-eunli",
@@ -427,22 +472,6 @@
       "timestamp": 1793007636624,
       "status": "launched",
       "action": "Launched Web Application"
-    },
-    {
-      "id": "log-1791450768575-jem12",
-      "appId": "app-1791453119061",
-      "appName": "ProTrack",
-      "appNameTh": "ระบบติดตามการดำเนินโครงการ AI & IT",
-      "appUrl": "https://script.google.com/macros/s/AKfycbwO2uHhe_A3sqBD9yPCZwv2VBz2v18tuZidyiT9-qbr1eSuk7fFM0edPat_kglftcBz/exec",
-      "category": "it",
-      "clientIp": "192.168.7.127",
-      "workstationHostname": "QISHENG-127",
-      "userName": "General User",
-      "userRole": "user",
-      "timestamp": 1793007607752,
-      "status": "launched",
-      "action": "Launched Web Application",
-      "deviceId": "dev-mv6eaaxj-xcvevr8"
     },
     {
       "id": "log-1791516285091-bcjyq",
@@ -837,5 +866,5 @@
       "action": "RouterOS Traffic Check"
     }
   ],
-  "lastModified": 1794468903645
+  "lastModified": 1796024947802
 }

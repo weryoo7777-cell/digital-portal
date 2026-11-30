@@ -1,10 +1,11 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { EnterpriseApp, CorporateAnnouncement, ActivityLogItem, PortalDataSyncResponse, VendorContact, VendorQuotation, AffiliateCompany } from '../types';
+import { EnterpriseApp, CorporateAnnouncement, ActivityLogItem, PortalDataSyncResponse, VendorContact, VendorQuotation, AffiliateCompany, AirConditionerAsset } from '../types';
 import { ENTERPRISE_APPS, CORPORATE_ANNOUNCEMENTS } from '../data/portalData';
 import { INITIAL_VENDOR_CONTACTS } from '../data/vendorData';
 import { INITIAL_AFFILIATES } from '../data/affiliatesData';
+import { AIR_CONDITIONER_ASSETS } from '../data/airConditionerData';
 import { resolveAppIcon } from '../utils/iconResolver';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -37,6 +38,7 @@ export interface CentralStoreSchema {
   deletedAppIds?: string[];
   announcements: CorporateAnnouncement[];
   vendorContacts: VendorContact[];
+  airConditioners?: AirConditionerAsset[];
   activityLogs: ActivityLogItem[];
   lastModified: number;
 }
@@ -131,6 +133,7 @@ class CentralStoreManager {
       deletedAppIds: [],
       announcements: seededAnnouncements,
       vendorContacts: [...INITIAL_VENDOR_CONTACTS],
+      airConditioners: [...AIR_CONDITIONER_ASSETS],
       activityLogs: [...INITIAL_ACTIVITY_LOGS],
       lastModified: now
     };
@@ -174,6 +177,15 @@ class CentralStoreManager {
             deletedAppIds: Array.from(deletedSet),
             announcements: parsed.announcements,
             vendorContacts: Array.isArray(parsed.vendorContacts) ? parsed.vendorContacts : [...INITIAL_VENDOR_CONTACTS],
+            airConditioners: Array.isArray(parsed.airConditioners) && parsed.airConditioners.length > 0
+              ? parsed.airConditioners.map((item: AirConditionerAsset) => {
+                  const def = AIR_CONDITIONER_ASSETS.find(d => d.id === item.id);
+                  if (!item.scheduledDateIso && def?.scheduledDateIso) {
+                    return { ...item, scheduledDateIso: def.scheduledDateIso };
+                  }
+                  return item;
+                })
+              : [...AIR_CONDITIONER_ASSETS],
             activityLogs: Array.isArray(parsed.activityLogs) ? parsed.activityLogs : [...INITIAL_ACTIVITY_LOGS],
             lastModified: parsed.lastModified || Date.now()
           };
@@ -252,6 +264,7 @@ class CentralStoreManager {
       announcements: this.store.announcements,
       vendorContacts: this.store.vendorContacts,
       affiliates: this.getAffiliates(),
+      airConditioners: this.getAirConditioners(),
       activityLogs: clientLogs,
       latestAnnouncementId: this.store.latestAnnouncementId,
       latestAnnouncementUpdatedAt: this.store.latestAnnouncementUpdatedAt,
@@ -528,12 +541,40 @@ class CentralStoreManager {
     return this.store.vendorContacts[idx];
   }
 
-  public saveVendorQuotation(vendorId: string, quotation: VendorQuotation): { vendor: VendorContact; quotation: VendorQuotation } | null {
+  public isDuplicateQuotationFileName(vendorId: string, fileName?: string, excludeQuotationId?: string): boolean {
+    const normalized = (fileName || '').trim().toLowerCase();
+    if (!normalized) return false;
+    const vendor = this.store.vendorContacts.find(v => v.id === vendorId);
+    if (!vendor || !Array.isArray(vendor.quotations)) return false;
+    return vendor.quotations.some((q) => {
+      if (excludeQuotationId && q.id === excludeQuotationId) return false;
+      const existingName = (q.fileName || '').trim().toLowerCase();
+      return existingName !== '' && existingName === normalized;
+    });
+  }
+
+  public saveVendorQuotation(
+    vendorId: string,
+    quotation: VendorQuotation
+  ): { status: 'ok'; vendor: VendorContact; quotation: VendorQuotation } | { status: 'duplicate'; duplicateFileName: string } | { status: 'not_found' } {
     const idx = this.store.vendorContacts.findIndex(v => v.id === vendorId);
-    if (idx === -1) return null;
+    if (idx === -1) return { status: 'not_found' };
 
     const existingVendor = this.store.vendorContacts[idx];
     const currentQuotations = Array.isArray(existingVendor.quotations) ? [...existingVendor.quotations] : [];
+
+    // Enforce unique filename per vendor
+    const incomingFileName = (quotation.fileName || '').trim();
+    if (incomingFileName) {
+      const normalizedIncoming = incomingFileName.toLowerCase();
+      const duplicate = currentQuotations.find(
+        (q) => q.id !== quotation.id && (q.fileName || '').trim().toLowerCase() === normalizedIncoming
+      );
+      if (duplicate) {
+        return { status: 'duplicate', duplicateFileName: incomingFileName };
+      }
+    }
+
     const qIdx = currentQuotations.findIndex(q => q.id === quotation.id);
     if (qIdx >= 0) {
       currentQuotations[qIdx] = quotation;
@@ -549,7 +590,7 @@ class CentralStoreManager {
     this.store.vendorContacts[idx] = updatedVendor;
     this.store.version += 1;
     this.persistStore();
-    return { vendor: updatedVendor, quotation };
+    return { status: 'ok', vendor: updatedVendor, quotation };
   }
 
   public deleteVendorQuotation(vendorId: string, quotationId: string): { vendor: VendorContact; deletedFileUrl?: string } | null {
@@ -665,6 +706,41 @@ class CentralStoreManager {
     this.store.version += 1;
     this.persistStore();
     return this.affiliates;
+  }
+
+  // -------------------------------------------------------------
+  // Corporate Air Conditioners & Scheduled Maintenance Dates
+  // -------------------------------------------------------------
+  public getAirConditioners(): AirConditionerAsset[] {
+    if (!Array.isArray(this.store.airConditioners) || this.store.airConditioners.length === 0) {
+      this.store.airConditioners = [...AIR_CONDITIONER_ASSETS];
+    }
+    return this.store.airConditioners;
+  }
+
+  public saveAirConditioner(asset: AirConditionerAsset): AirConditionerAsset {
+    const list = this.getAirConditioners();
+    const idx = list.findIndex((item) => item.id === asset.id);
+    const updatedItem: AirConditionerAsset = {
+      ...asset,
+      updatedAt: new Date().toISOString().split('T')[0]
+    };
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], ...updatedItem };
+    } else {
+      list.push(updatedItem);
+    }
+    this.store.airConditioners = [...list];
+    this.store.version += 1;
+    this.persistStore();
+    return idx >= 0 ? this.store.airConditioners[idx] : updatedItem;
+  }
+
+  public resetAirConditioners(): AirConditionerAsset[] {
+    this.store.airConditioners = [...AIR_CONDITIONER_ASSETS];
+    this.store.version += 1;
+    this.persistStore();
+    return this.store.airConditioners;
   }
 }
 

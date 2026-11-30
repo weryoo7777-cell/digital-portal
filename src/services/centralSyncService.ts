@@ -6,7 +6,8 @@ import {
   UserProfile,
   VendorContact,
   VendorQuotation,
-  AffiliateCompany 
+  AffiliateCompany,
+  AirConditionerAsset
 } from '../types';
 
 type SyncListener = (data: PortalDataSyncResponse) => void;
@@ -328,53 +329,126 @@ class CentralSyncService {
     }
   }
 
-  // 4.5.2 Vendor Quotations Central Persistence & File Upload
-  public async uploadQuotationFile(file: File): Promise<{ fileUrl: string; fileName: string; fileMimeType: string }> {
-    const dataBase64 = await new Promise<string>((resolve, reject) => {
+  // 4.5.2 Vendor Quotations Central Persistence & Proxy-Safe Chunked File Upload
+  public async uploadQuotationFile(
+    file: File,
+    options?: { vendorId?: string; excludeQuotationId?: string }
+  ): Promise<{ fileUrl: string; fileName: string; fileMimeType: string }> {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result || ''));
       reader.onerror = () => reject(new Error('Failed to read file'));
       reader.readAsDataURL(file);
     });
 
-    const res = await fetch('/api/quotations/upload', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        fileName: file.name,
-        mimeType: file.type,
-        dataBase64
-      })
-    });
+    const rawBase64 = dataUrl.includes(',') ? dataUrl.split(',').pop() || '' : dataUrl;
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    const inferredMime =
+      file.type ||
+      (ext === 'pdf'
+        ? 'application/pdf'
+        : ext === 'png'
+        ? 'image/png'
+        : ext === 'webp'
+        ? 'image/webp'
+        : 'image/jpeg');
 
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || 'Failed to upload quotation file');
+    const CHUNK_CHAR_SIZE = 240 * 1024; // ~240 KB per request to avoid reverse-proxy 413 body limits
+
+    const parseResponse = async (res: Response) => {
+      const text = await res.text().catch(() => '');
+      let json: any = {};
+      try {
+        json = text ? JSON.parse(text) : {};
+      } catch {
+        json = {};
+      }
+      if (!res.ok || !json.success) {
+        throw new Error(
+          json.error ||
+            (res.status === 413
+              ? 'ไฟล์มีขนาดใหญ่เกินขีดจำกัดของเซิร์ฟเวอร์ (HTTP 413)'
+              : `อัปโหลดไฟล์ไม่สำเร็จ (HTTP ${res.status})`)
+        );
+      }
+      return json;
+    };
+
+    if (rawBase64.length <= CHUNK_CHAR_SIZE) {
+      const res = await fetch('/api/quotations/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileName: file.name,
+          mimeType: inferredMime,
+          dataBase64: rawBase64,
+          vendorId: options?.vendorId,
+          excludeQuotationId: options?.excludeQuotationId
+        })
+      });
+      const json = await parseResponse(res);
+      return {
+        fileUrl: json.fileUrl,
+        fileName: json.fileName,
+        fileMimeType: json.fileMimeType
+      };
     }
+
+    const totalChunks = Math.ceil(rawBase64.length / CHUNK_CHAR_SIZE);
+    const uploadId = `up-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+    let finalJson: any = null;
+
+    for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
+      const chunkData = rawBase64.slice(
+        chunkIndex * CHUNK_CHAR_SIZE,
+        (chunkIndex + 1) * CHUNK_CHAR_SIZE
+      );
+      const res = await fetch('/api/quotations/upload-chunk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          uploadId,
+          chunkIndex,
+          totalChunks,
+          chunkData,
+          fileName: file.name,
+          mimeType: inferredMime,
+          vendorId: options?.vendorId,
+          excludeQuotationId: options?.excludeQuotationId
+        })
+      });
+      finalJson = await parseResponse(res);
+    }
+
+    if (!finalJson?.fileUrl) {
+      throw new Error('Server did not return uploaded quotation file URL');
+    }
+
     return {
-      fileUrl: json.fileUrl,
-      fileName: json.fileName,
-      fileMimeType: json.fileMimeType
+      fileUrl: finalJson.fileUrl,
+      fileName: finalJson.fileName,
+      fileMimeType: finalJson.fileMimeType
     };
   }
 
   public async saveVendorQuotation(vendorId: string, quotation: VendorQuotation): Promise<VendorContact | null> {
+    const res = await fetch(`/api/vendor-contacts/${encodeURIComponent(vendorId)}/quotations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(quotation)
+    });
+    const text = await res.text().catch(() => '');
+    let json: any = {};
     try {
-      const res = await fetch(`/api/vendor-contacts/${encodeURIComponent(vendorId)}/quotations`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(quotation)
-      });
-      if (res.ok) {
-        const json = await res.json();
-        await this.syncNow();
-        return json.vendor || null;
-      }
-      return null;
-    } catch (err) {
-      console.error('[CentralSyncService] Failed to save vendor quotation:', err);
-      return null;
+      json = text ? JSON.parse(text) : {};
+    } catch {
+      json = {};
     }
+    if (!res.ok) {
+      throw new Error(json.error || `Failed to save vendor quotation (HTTP ${res.status})`);
+    }
+    await this.syncNow();
+    return json.vendor || null;
   }
 
   public async deleteVendorQuotation(vendorId: string, quotationId: string): Promise<VendorContact | null> {
@@ -492,6 +566,60 @@ class CentralSyncService {
     } catch (err) {
       console.error('[CentralSyncService] Failed to reset affiliates:', err);
       return [];
+    }
+  }
+
+  // 4.7 Corporate Air Conditioners Central Persistence
+  public async fetchAirConditioners(): Promise<AirConditionerAsset[]> {
+    try {
+      const res = await fetch('/api/air-conditioners', {
+        headers: { 'Cache-Control': 'no-cache' }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return Array.isArray(data.airConditioners) ? data.airConditioners : [];
+      }
+      return [];
+    } catch (err) {
+      console.warn('[CentralSyncService] Failed to fetch air conditioners:', err);
+      return [];
+    }
+  }
+
+  public async saveAirConditioner(asset: AirConditionerAsset): Promise<AirConditionerAsset[] | null> {
+    try {
+      const res = await fetch('/api/air-conditioners', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(asset)
+      });
+      if (res.ok) {
+        const json = await res.json();
+        await this.syncNow();
+        return Array.isArray(json.airConditioners) ? json.airConditioners : null;
+      }
+      return null;
+    } catch (err) {
+      console.error('[CentralSyncService] Failed to save air conditioner schedule:', err);
+      return null;
+    }
+  }
+
+  public async resetAirConditioners(): Promise<AirConditionerAsset[] | null> {
+    try {
+      const res = await fetch('/api/air-conditioners/reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      if (res.ok) {
+        const json = await res.json();
+        await this.syncNow();
+        return Array.isArray(json.airConditioners) ? json.airConditioners : null;
+      }
+      return null;
+    } catch (err) {
+      console.error('[CentralSyncService] Failed to reset air conditioners:', err);
+      return null;
     }
   }
 

@@ -3,8 +3,15 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import os from 'os';
 import http from 'http';
+import fs from 'fs';
 import {defineConfig, Plugin} from 'vite';
 import { centralStore } from './src/server/centralStore';
+import {
+  saveQuotationBase64,
+  handleQuotationChunkUpload,
+  resolveQuotationFileForServing,
+  cleanupQuotationFileIfUnreferenced
+} from './src/server/quotationUploadHelper';
 
 function parseBody(req: http.IncomingMessage): Promise<any> {
   if ((req as any).body && typeof (req as any).body === 'object') {
@@ -21,7 +28,7 @@ function parseBody(req: http.IncomingMessage): Promise<any> {
         resolve(val);
       }
     };
-    const timer = setTimeout(() => done({}), 1500);
+    const timer = setTimeout(() => done({}), 10000);
 
     let body = '';
     req.on('data', chunk => {
@@ -195,6 +202,157 @@ function corporateApiPlugin(): Plugin {
           const reset = centralStore.resetVendors();
           res.statusCode = 200;
           return res.end(JSON.stringify({ success: true, vendors: reset }));
+        }
+
+        // 3.6 Quotation Uploads & Files
+        if (url.pathname === '/api/quotations/upload' && req.method === 'POST') {
+          const body = await parseBody(req);
+          const result = saveQuotationBase64(body);
+          res.statusCode = result.statusCode;
+          return res.end(JSON.stringify(result.body));
+        }
+
+        if (url.pathname === '/api/quotations/upload-chunk' && req.method === 'POST') {
+          const body = await parseBody(req);
+          const result = handleQuotationChunkUpload(body);
+          res.statusCode = result.statusCode;
+          return res.end(JSON.stringify(result.body));
+        }
+
+        if (url.pathname.startsWith('/api/quotations/files/') && req.method === 'GET') {
+          const rawName = decodeURIComponent(url.pathname.slice('/api/quotations/files/'.length));
+          const fileInfo = resolveQuotationFileForServing(rawName);
+          if (!fileInfo) {
+            res.statusCode = 404;
+            return res.end(JSON.stringify({ error: 'Quotation file not found' }));
+          }
+          res.statusCode = 200;
+          res.setHeader('Content-Type', fileInfo.contentType);
+          res.setHeader('Content-Disposition', `inline; filename="${fileInfo.safeName}"`);
+          return res.end(fs.readFileSync(fileInfo.filePath));
+        }
+
+        const quotationRouteMatch = url.pathname.match(/^\/api\/vendor-contacts\/([^/]+)\/quotations(?:\/(delete|[^/]+))?$/);
+        if (quotationRouteMatch) {
+          const vendorId = decodeURIComponent(quotationRouteMatch[1]);
+          const sub = quotationRouteMatch[2] ? decodeURIComponent(quotationRouteMatch[2]) : undefined;
+
+          if (!sub && req.method === 'POST') {
+            const quotation = await parseBody(req);
+            if (!vendorId || !quotation || (!quotation.quotationNo && !quotation.title && !quotation.fileUrl && !quotation.externalUrl)) {
+              res.statusCode = 400;
+              return res.end(JSON.stringify({ error: 'Vendor ID and quotation file, link, or details are required' }));
+            }
+            const fallbackTitle = quotation.fileName
+              ? String(quotation.fileName).replace(/\.[^/.]+$/, '')
+              : quotation.quotationNo || quotation.externalUrl || 'ใบเสนอราคา';
+            const payload = {
+              ...quotation,
+              id: quotation.id || `quo-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+              quotationNo: quotation.quotationNo ? String(quotation.quotationNo).trim() : '',
+              title: (quotation.title && String(quotation.title).trim()) || fallbackTitle,
+              status: quotation.status || 'pending',
+              issueDate: quotation.issueDate || new Date().toISOString().split('T')[0],
+              updatedAt: new Date().toISOString().split('T')[0],
+            };
+            const result = centralStore.saveVendorQuotation(vendorId, payload);
+            if (result.status === 'not_found') {
+              res.statusCode = 404;
+              return res.end(JSON.stringify({ error: 'Vendor not found' }));
+            }
+            if (result.status === 'duplicate') {
+              res.statusCode = 409;
+              return res.end(JSON.stringify({
+                success: false,
+                code: 'DUPLICATE_FILENAME',
+                error: `มีไฟล์ชื่อ "${result.duplicateFileName}" อยู่ในรายการแล้ว ไม่สามารถอัปโหลดไฟล์ชื่อซ้ำกันได้`
+              }));
+            }
+            res.statusCode = 200;
+            return res.end(JSON.stringify({ success: true, vendor: result.vendor, quotation: result.quotation }));
+          }
+
+          if ((sub === 'delete' && req.method === 'POST') || (sub && sub !== 'delete' && req.method === 'DELETE')) {
+            const body = req.method === 'POST' ? await parseBody(req) : {};
+            const quotationId = sub !== 'delete' ? sub : (body?.id || body?.quotationId);
+            if (!vendorId || !quotationId) {
+              res.statusCode = 400;
+              return res.end(JSON.stringify({ error: 'Vendor ID and Quotation ID are required' }));
+            }
+            const result = centralStore.deleteVendorQuotation(vendorId, quotationId);
+            if (!result) {
+              res.statusCode = 404;
+              return res.end(JSON.stringify({ error: 'Vendor or quotation not found' }));
+            }
+            cleanupQuotationFileIfUnreferenced(result.deletedFileUrl);
+            res.statusCode = 200;
+            return res.end(JSON.stringify({ success: true, vendor: result.vendor, id: quotationId }));
+          }
+        }
+
+        // 3.7 Corporate Air Conditioners Endpoints
+        if (url.pathname === '/api/air-conditioners') {
+          if (req.method === 'GET') {
+            res.statusCode = 200;
+            return res.end(JSON.stringify({ success: true, airConditioners: centralStore.getAirConditioners() }));
+          }
+          if (req.method === 'POST') {
+            const body = await parseBody(req);
+            if (!body || !body.id) {
+              res.statusCode = 400;
+              return res.end(JSON.stringify({ error: 'Air conditioner ID is required' }));
+            }
+            const saved = centralStore.saveAirConditioner(body);
+            res.statusCode = 200;
+            return res.end(JSON.stringify({ success: true, asset: saved, airConditioners: centralStore.getAirConditioners() }));
+          }
+        }
+
+        if (url.pathname === '/api/air-conditioners/reset' && req.method === 'POST') {
+          const reset = centralStore.resetAirConditioners();
+          res.statusCode = 200;
+          return res.end(JSON.stringify({ success: true, airConditioners: reset }));
+        }
+
+        // 3.8 Affiliates Endpoints
+        if (url.pathname === '/api/affiliates') {
+          if (req.method === 'GET') {
+            res.statusCode = 200;
+            return res.end(JSON.stringify({ success: true, affiliates: centralStore.getAffiliates() }));
+          }
+          if (req.method === 'POST') {
+            const body = await parseBody(req);
+            if (body && Array.isArray(body.affiliates)) {
+              const updated = centralStore.setAffiliates(body.affiliates);
+              res.statusCode = 200;
+              return res.end(JSON.stringify({ success: true, affiliates: updated }));
+            }
+            if (!body || !body.nameTh || !body.taxId || !body.phone) {
+              res.statusCode = 400;
+              return res.end(JSON.stringify({ error: 'Company Thai name, Tax ID, and Phone are required' }));
+            }
+            const saved = body.id ? centralStore.updateAffiliate(body) : centralStore.addAffiliate(body);
+            res.statusCode = 200;
+            return res.end(JSON.stringify({ success: true, affiliate: saved, affiliates: centralStore.getAffiliates() }));
+          }
+        }
+
+        if (url.pathname === '/api/affiliates/delete' && req.method === 'POST') {
+          const body = await parseBody(req);
+          const affiliateId = body?.id || body?.affiliateId;
+          if (!affiliateId) {
+            res.statusCode = 400;
+            return res.end(JSON.stringify({ error: 'Affiliate ID is required' }));
+          }
+          const deleted = centralStore.deleteAffiliate(affiliateId);
+          res.statusCode = 200;
+          return res.end(JSON.stringify({ success: deleted, id: affiliateId, affiliates: centralStore.getAffiliates() }));
+        }
+
+        if (url.pathname === '/api/affiliates/reset' && req.method === 'POST') {
+          const reset = centralStore.resetAffiliates();
+          res.statusCode = 200;
+          return res.end(JSON.stringify({ success: true, affiliates: reset }));
         }
 
         // 4. Central Activity Logs Endpoints

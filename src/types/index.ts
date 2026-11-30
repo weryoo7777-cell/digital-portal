@@ -182,6 +182,7 @@ export interface PortalDataSyncResponse {
   version: number;
   vendorContacts?: VendorContact[];
   affiliates?: AffiliateCompany[];
+  airConditioners?: AirConditionerAsset[];
   deletedAppIds?: string[];
 }
 
@@ -290,7 +291,10 @@ export interface AirConditionerAsset {
   statusLabelEn: string;
   serviceDateTh: string;
   serviceDateEn: string;
+  scheduledDateIso?: string; // YYYY-MM-DD for calendar sync & 1-2 day advance reminder
   quotationRef?: string;
+  notes?: string;
+  updatedAt?: string;
 }
 
 export interface AirConditionerChecklistStep {

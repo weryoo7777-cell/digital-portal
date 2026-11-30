@@ -19,7 +19,8 @@ import {
   CorporateAnnouncement,
   NavTab,
   ActivityLogItem,
-  AffiliateCompany
+  AffiliateCompany,
+  AirConditionerAsset
 } from './types';
 import { centralSyncService } from './services/centralSyncService';
 import { detectClientMachineInfo, getOrCreateClientDeviceId } from './utils/clientMachineDetector';
@@ -27,6 +28,11 @@ import { ADMIN_PIN } from './config/adminConfig';
 import { APP_CATEGORY_TABS, VALID_NAV_TABS, getNavTabTitle } from './config/navigationConfig';
 import { INITIAL_VENDOR_CONTACTS } from './data/vendorData';
 import { INITIAL_AFFILIATES } from './data/affiliatesData';
+import {
+  AIR_CONDITIONER_ASSETS,
+  getUpcomingAcReminders,
+  getLocalTodayIso
+} from './data/airConditionerData';
 import { resolveAppIcon } from './utils/iconResolver';
 
 import { Sidebar } from './components/Sidebar';
@@ -64,8 +70,12 @@ import {
   Layers,
   BookUser,
   Bell,
+  BellRing,
   Star,
-  ArrowUpRight
+  ArrowUpRight,
+  AirVent,
+  Calendar as CalendarIcon,
+  X
 } from 'lucide-react';
 
 export default function App() {
@@ -411,6 +421,9 @@ export default function App() {
       }
       if (data.affiliates && Array.isArray(data.affiliates)) {
         setAffiliates(data.affiliates);
+      }
+      if (data.airConditioners && Array.isArray(data.airConditioners)) {
+        setAirConditioners(data.airConditioners);
       }
       if (data.activityLogs && Array.isArray(data.activityLogs)) {
         setActivityLogs(data.activityLogs);
@@ -767,10 +780,12 @@ export default function App() {
   };
 
   const handleSaveVendorQuotation = async (vendorId: string, quotation: VendorQuotation) => {
-    console.log('[Qisheng Portal] Saving quotation:', quotation.quotationNo, 'for vendor:', vendorId);
+    console.log('[Qisheng Portal] Saving quotation:', quotation.quotationNo || quotation.fileName, 'for vendor:', vendorId);
+    const updatedVendorFromServer = await centralSyncService.saveVendorQuotation(vendorId, quotation);
     setVendorContacts((prev) => {
       const updated = prev.map((v) => {
         if (v.id !== vendorId) return v;
+        if (updatedVendorFromServer) return updatedVendorFromServer;
         const current = Array.isArray(v.quotations) ? [...v.quotations] : [];
         const idx = current.findIndex((q) => q.id === quotation.id);
         if (idx >= 0) {
@@ -786,10 +801,6 @@ export default function App() {
       } catch {}
       return updated;
     });
-    const updatedVendorFromServer = await centralSyncService.saveVendorQuotation(vendorId, quotation);
-    if (updatedVendorFromServer) {
-      setVendorContacts((prev) => prev.map((v) => (v.id === vendorId ? updatedVendorFromServer : v)));
-    }
   };
 
   const handleDeleteVendorQuotation = async (vendorId: string, quotationId: string) => {
@@ -862,6 +873,68 @@ export default function App() {
     } else {
       setAffiliates(INITIAL_AFFILIATES);
     }
+  };
+
+  // Corporate Air Conditioners with backend server persistence & calendar/reminder sync
+  const [airConditioners, setAirConditioners] = useState<AirConditionerAsset[]>(AIR_CONDITIONER_ASSETS);
+  const [calendarFocusDateIso, setCalendarFocusDateIso] = useState<string | null>(null);
+  const [dismissedAcReminderSig, setDismissedAcReminderSig] = useState<string>(() => {
+    try {
+      return localStorage.getItem('qs_ac_reminder_dismissed_sig') || '';
+    } catch {
+      return '';
+    }
+  });
+
+  useEffect(() => {
+    centralSyncService.fetchAirConditioners().then((items) => {
+      if (items && Array.isArray(items) && items.length > 0) {
+        setAirConditioners(items);
+      }
+    }).catch(() => {});
+  }, []);
+
+  const handleSaveAirConditioner = async (asset: AirConditionerAsset) => {
+    setAirConditioners((prev) => {
+      const exists = prev.some((item) => item.id === asset.id);
+      return exists ? prev.map((item) => (item.id === asset.id ? asset : item)) : [...prev, asset];
+    });
+    const synced = await centralSyncService.saveAirConditioner(asset);
+    if (synced && synced.length > 0) {
+      setAirConditioners(synced);
+    }
+  };
+
+  const handleResetAirConditioners = async () => {
+    const synced = await centralSyncService.resetAirConditioners();
+    if (synced && synced.length > 0) {
+      setAirConditioners(synced);
+    } else {
+      setAirConditioners(AIR_CONDITIONER_ASSETS);
+    }
+  };
+
+  const upcomingAcReminders = useMemo(
+    () => getUpcomingAcReminders(airConditioners),
+    [airConditioners]
+  );
+
+  const acReminderSignature = useMemo(() => {
+    if (upcomingAcReminders.length === 0) return '';
+    const todayIso = getLocalTodayIso();
+    const parts = upcomingAcReminders.map((r) => `${r.asset.id}:${r.dateIso}`).join('|');
+    return `${todayIso}::${parts}`;
+  }, [upcomingAcReminders]);
+
+  const showAcAdvanceReminderBanner =
+    upcomingAcReminders.length > 0 && dismissedAcReminderSig !== acReminderSignature;
+
+  const handleDismissAcReminderToday = () => {
+    if (!acReminderSignature) return;
+    setDismissedAcReminderSig(acReminderSignature);
+    try {
+      localStorage.setItem('qs_ac_reminder_dismissed_sig', acReminderSignature);
+    } catch {}
   };
 
   // Launch History tracking
@@ -1158,6 +1231,85 @@ export default function App() {
 
         {/* Viewport Content */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+          {/* Advance 1-2 Day Corporate AC Cleaning Reminder Banner */}
+          {showAcAdvanceReminderBanner && (
+            <div className="mb-5 max-w-7xl mx-auto p-4 rounded-2xl bg-amber-50/95 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/70 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                  <BellRing className="w-5 h-5" />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <div className="text-sm font-bold text-amber-950 dark:text-amber-100">
+                    {language === 'TH'
+                      ? 'แจ้งเตือนล่วงหน้า: มีกำหนดการล้างแอร์องค์กรในอีก 1–2 วัน'
+                      : 'Advance Notice: Upcoming Corporate AC Cleaning (1–2 Days)'}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {upcomingAcReminders.map(({ asset, daysUntil, displayDate }) => {
+                      const countdownText =
+                        daysUntil === 0
+                          ? language === 'TH'
+                            ? 'วันนี้'
+                            : 'Today'
+                          : daysUntil === 1
+                          ? language === 'TH'
+                            ? 'พรุ่งนี้ (อีก 1 วัน)'
+                            : 'Tomorrow (1 day)'
+                          : language === 'TH'
+                          ? 'อีก 2 วัน'
+                          : 'In 2 days';
+                      return (
+                        <span
+                          key={asset.id}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 dark:bg-slate-900/80 border border-amber-200 dark:border-amber-800 text-xs font-semibold text-amber-900 dark:text-amber-200"
+                        >
+                          <AirVent className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                          <span>
+                            {language === 'TH' ? asset.roomTh : asset.roomEn} ({asset.floor} · {asset.company})
+                          </span>
+                          <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
+                            {displayDate} · {countdownText}
+                          </span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCalendarFocusDateIso(upcomingAcReminders[0]?.dateIso || null);
+                    handleTabChange('calendar');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <CalendarIcon className="w-3.5 h-3.5" />
+                  <span>{language === 'TH' ? 'ดูในปฏิทิน' : 'Open Calendar'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('air-conditioners')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 hover:bg-amber-100/70 dark:hover:bg-amber-900/40 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <AirVent className="w-3.5 h-3.5" />
+                  <span>{language === 'TH' ? 'หน้าแอร์องค์กร' : 'AC Schedule'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDismissAcReminderToday}
+                  className="p-1.5 rounded-lg text-amber-700 dark:text-amber-300 hover:bg-amber-200/60 dark:hover:bg-amber-900/50 transition-colors cursor-pointer"
+                  title={language === 'TH' ? 'รับทราบและซ่อนวันนี้' : 'Dismiss for today'}
+                  aria-label="Dismiss reminder"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* 3. HOME VIEW: DASHBOARD */}
           {currentTab === 'dashboard' && (
             <div className="space-y-7 max-w-7xl mx-auto">
@@ -1586,6 +1738,9 @@ export default function App() {
             <CalendarView
               key="calendar"
               roomBookings={roomBookings}
+              airConditionerBookings={airConditioners}
+              focusDateIso={calendarFocusDateIso}
+              onOpenAirConditioners={() => handleTabChange('air-conditioners')}
               language={language}
               isAdmin={isAdmin}
             />
@@ -1593,7 +1748,18 @@ export default function App() {
 
           {/* 6.5. AIR CONDITIONER ASSET VIEW */}
           {currentTab === 'air-conditioners' && (
-            <AirConditionerView language={language} />
+            <AirConditionerView
+              language={language}
+              assets={airConditioners}
+              isAdmin={isAdmin}
+              onSaveAsset={handleSaveAirConditioner}
+              onResetAssets={handleResetAirConditioners}
+              onOpenAdminPinModal={() => setAdminPinModalOpen(true)}
+              onNavigateToCalendar={(dateIso) => {
+                setCalendarFocusDateIso(dateIso || null);
+                handleTabChange('calendar');
+              }}
+            />
           )}
 
           {/* 7. MANAGE ANNOUNCEMENTS VIEW (Requirement #4.2: Admin Announcements Management) */}

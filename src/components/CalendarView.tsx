@@ -24,9 +24,11 @@ import {
   Trash2,
   Plus,
   Eye,
-  ScanLine
+  ScanLine,
+  AirVent,
+  BellRing
 } from 'lucide-react';
-import { RoomBooking } from '../types';
+import { AirConditionerAsset, RoomBooking } from '../types';
 import { 
   COMPANY_INFO, 
   CALENDAR_STATS, 
@@ -35,9 +37,13 @@ import {
   OfficialHoliday, 
   MonthMeta 
 } from '../data/calendar2026Data';
+import { formatIsoToDisplayDate, getDaysUntilDate } from '../data/airConditionerData';
 
 interface CalendarViewProps {
   roomBookings?: RoomBooking[];
+  airConditionerBookings?: AirConditionerAsset[];
+  focusDateIso?: string | null;
+  onOpenAirConditioners?: () => void;
   language: 'TH' | 'EN';
   isAdmin?: boolean;
   customCalendarImage?: string | null;
@@ -58,16 +64,44 @@ interface ScannedHolidayCandidate {
   selected: boolean;
 }
 
+const getMonthsForYear = (year: number): MonthMeta[] => {
+  if (year === 2026) return MONTHS_2026;
+  return MONTHS_2026.map((base) => {
+    const startDayOfWeek = new Date(year, base.monthIndex, 1).getDay();
+    const daysCount = new Date(year, base.monthIndex + 1, 0).getDate();
+    return {
+      ...base,
+      startDayOfWeek,
+      daysCount
+    };
+  });
+};
+
 export const CalendarView: React.FC<CalendarViewProps> = ({ 
+  airConditionerBookings = [],
+  focusDateIso,
+  onOpenAirConditioners,
   language,
   isAdmin = false
 }) => {
-  // Real-time System Date calculation based on system date (e.g. Oct 6, 2026)
+  // Real-time System Date calculation based on system date
   const now = useMemo(() => new Date(), []);
+  const currentYear = now.getFullYear();
   const currentMonthIndex = now.getMonth();
   const currentDay = now.getDate();
 
-  const [selectedMonthIndex, setSelectedMonthIndex] = useState<number>(currentMonthIndex);
+  const [selectedYear, setSelectedYear] = useState<number>(() => {
+    if (focusDateIso && /^\d{4}-\d{2}-\d{2}$/.test(focusDateIso)) {
+      return Number(focusDateIso.split('-')[0]);
+    }
+    return currentYear === 2026 ? 2026 : currentYear;
+  });
+  const [selectedMonthIndex, setSelectedMonthIndex] = useState<number>(() => {
+    if (focusDateIso && /^\d{4}-\d{2}-\d{2}$/.test(focusDateIso)) {
+      return Math.max(0, Math.min(11, Number(focusDateIso.split('-')[1]) - 1));
+    }
+    return currentMonthIndex;
+  });
   // View mode is strictly Grid views: 'monthly' or 'yearly' (Image View removed as per user request #2)
   const [viewMode, setViewMode] = useState<'monthly' | 'yearly'>('monthly');
   const [monthPickerOpen, setMonthPickerOpen] = useState<boolean>(false);
@@ -100,6 +134,18 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const [newHolidayOccasionEn, setNewHolidayOccasionEn] = useState<string>('Chulalongkorn Memorial Day (Company Holiday)');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Sync calendar focus when navigated from an AC booking or reminder
+  useEffect(() => {
+    if (focusDateIso && /^\d{4}-\d{2}-\d{2}$/.test(focusDateIso)) {
+      const [y, m] = focusDateIso.split('-').map(Number);
+      if (!isNaN(y) && !isNaN(m) && m >= 1 && m <= 12) {
+        setSelectedYear(y);
+        setSelectedMonthIndex(m - 1);
+        setViewMode('monthly');
+      }
+    }
+  }, [focusDateIso]);
 
   // User Request 4.1: Reset local state on unmount
   useEffect(() => {
@@ -350,23 +396,65 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     });
   };
 
-  const selectedMonth: MonthMeta = MONTHS_2026[selectedMonthIndex];
+  const activeYearMonths = useMemo(() => getMonthsForYear(selectedYear), [selectedYear]);
+  const selectedMonth: MonthMeta = activeYearMonths[selectedMonthIndex] || activeYearMonths[0];
 
-  // Holidays in the selected month
+  // Scheduled Air Conditioner Cleaning Bookings mapped by YYYY-MM-DD
+  const scheduledAcBookings = useMemo(() => {
+    return (airConditionerBookings || []).filter(
+      (item) => item.status === 'scheduled' && Boolean(item.scheduledDateIso && /^\d{4}-\d{2}-\d{2}$/.test(item.scheduledDateIso))
+    );
+  }, [airConditionerBookings]);
+
+  const acBookingsByIsoDate = useMemo(() => {
+    const map = new Map<string, AirConditionerAsset[]>();
+    for (const item of scheduledAcBookings) {
+      const iso = item.scheduledDateIso!;
+      const existing = map.get(iso) || [];
+      existing.push(item);
+      map.set(iso, existing);
+    }
+    return map;
+  }, [scheduledAcBookings]);
+
+  const selectedMonthAcBookings = useMemo(() => {
+    const prefix = `${selectedYear}-${String(selectedMonth.monthNumber).padStart(2, '0')}-`;
+    return scheduledAcBookings
+      .filter((item) => item.scheduledDateIso!.startsWith(prefix))
+      .sort((a, b) => (a.scheduledDateIso || '').localeCompare(b.scheduledDateIso || ''));
+  }, [scheduledAcBookings, selectedYear, selectedMonth.monthNumber]);
+
+  // Holidays in the selected month (shown for 2026 calendar year)
   const selectedMonthHolidays = useMemo(() => {
+    if (selectedYear !== 2026) return [];
     return holidays.filter(h => h.month === selectedMonth.monthNumber);
-  }, [holidays, selectedMonth.monthNumber]);
+  }, [holidays, selectedMonth.monthNumber, selectedYear]);
 
   // Navigate month
   const handlePrevMonth = () => {
-    setSelectedMonthIndex(prev => (prev > 0 ? prev - 1 : 11));
+    if (selectedMonthIndex > 0) {
+      setSelectedMonthIndex(selectedMonthIndex - 1);
+    } else if (selectedYear > 2025) {
+      setSelectedYear((y) => y - 1);
+      setSelectedMonthIndex(11);
+    } else {
+      setSelectedMonthIndex(11);
+    }
   };
 
   const handleNextMonth = () => {
-    setSelectedMonthIndex(prev => (prev < 11 ? prev + 1 : 0));
+    if (selectedMonthIndex < 11) {
+      setSelectedMonthIndex(selectedMonthIndex + 1);
+    } else if (selectedYear < 2030) {
+      setSelectedYear((y) => y + 1);
+      setSelectedMonthIndex(0);
+    } else {
+      setSelectedMonthIndex(0);
+    }
   };
 
   const handleResetToCurrentMonth = () => {
+    setSelectedYear(currentYear);
     setSelectedMonthIndex(currentMonthIndex);
     setViewMode('monthly');
   };
@@ -387,15 +475,34 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
     // Days in the month
     for (let day = 1; day <= month.daysCount; day++) {
-      const holiday = holidays.find(h => h.month === month.monthNumber && h.date === day);
-      const isToday = month.monthIndex === currentMonthIndex && day === currentDay;
+      const holiday = selectedYear === 2026
+        ? holidays.find(h => h.month === month.monthNumber && h.date === day)
+        : undefined;
+      const isToday =
+        selectedYear === currentYear &&
+        month.monthIndex === currentMonthIndex &&
+        day === currentDay;
       const dayOfWeek = (month.startDayOfWeek + day - 1) % 7;
       const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
       const isPinned = (holiday as { isPinnedCustom?: boolean })?.isPinnedCustom;
 
+      const dayIso = `${selectedYear}-${String(month.monthNumber).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const acOnDay = acBookingsByIsoDate.get(dayIso) || [];
+      const hasAcBooking = acOnDay.length > 0;
+      const isAcDueSoon = acOnDay.some((a) => {
+        const d = getDaysUntilDate(a.scheduledDateIso);
+        return d !== null && d >= 0 && d <= 2;
+      });
+      const acTooltip = hasAcBooking
+        ? acOnDay
+            .map((a) => `${language === 'TH' ? 'ล้างแอร์' : 'AC Cleaning'}: ${language === 'TH' ? a.roomTh : a.roomEn} (${a.company})`)
+            .join('\n')
+        : undefined;
+
       cells.push(
         <div
           key={`day-${month.monthNumber}-${day}`}
+          title={acTooltip}
           className={`
             relative border transition-all flex flex-col justify-between
             ${isCompact 
@@ -405,6 +512,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               ? isPinned
                 ? 'bg-rose-50/90 dark:bg-rose-950/60 border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200 font-bold ring-1 ring-rose-400 dark:ring-rose-700'
                 : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900/60 text-rose-800 dark:text-rose-300 font-bold' 
+              : hasAcBooking
+              ? isAcDueSoon
+                ? 'bg-amber-50/80 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 font-bold ring-1 ring-amber-400 dark:ring-amber-600'
+                : 'bg-cyan-50/80 dark:bg-cyan-950/40 border-cyan-300 dark:border-cyan-800 text-cyan-900 dark:text-cyan-200 font-semibold'
               : isToday 
               ? 'bg-blue-50/90 dark:bg-blue-950/50 border-[#1E60D5] dark:border-blue-500 text-[#1E60D5] dark:text-blue-300 font-bold ring-2 ring-blue-300 dark:ring-blue-700' 
               : isWeekend 
@@ -416,10 +527,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <span className={`
               ${isCompact ? '' : 'text-sm font-semibold'}
               ${holiday ? 'text-rose-700 dark:text-rose-300 font-extrabold' : ''}
+              ${!holiday && hasAcBooking ? 'text-cyan-800 dark:text-cyan-200 font-extrabold' : ''}
               ${isToday ? 'px-1.5 py-0.2 rounded bg-[#1E60D5] dark:bg-blue-600 text-white text-xs font-bold' : ''}
             `}>
               {day}
             </span>
+
+            {isCompact && hasAcBooking && (
+              <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400" />
+            )}
 
             {!isCompact && holiday && (
               <span className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded flex items-center gap-0.5 ${
@@ -431,11 +547,34 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 <span>Holiday</span>
               </span>
             )}
+
+            {!isCompact && !holiday && hasAcBooking && (
+              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 ${
+                isAcDueSoon
+                  ? 'bg-amber-600 text-white'
+                  : 'bg-cyan-600 dark:bg-cyan-700 text-white'
+              }`}>
+                <AirVent className="w-2.5 h-2.5 shrink-0" />
+                <span>AC</span>
+              </span>
+            )}
           </div>
 
           {!isCompact && holiday && (
             <div className="mt-1 text-[10px] text-rose-700 dark:text-rose-300 font-medium line-clamp-2 leading-tight">
               {language === 'TH' ? holiday.occasionTh : holiday.occasionEn}
+            </div>
+          )}
+
+          {!isCompact && hasAcBooking && (
+            <div className="mt-1 px-1.5 py-0.5 rounded bg-cyan-600/90 dark:bg-cyan-700/90 text-white text-[10px] font-medium leading-tight flex items-center gap-1 truncate">
+              <AirVent className="w-2.5 h-2.5 shrink-0" />
+              <span className="truncate">
+                {language === 'TH'
+                  ? `ล้างแอร์: ${acOnDay[0].roomTh}`
+                  : `AC: ${acOnDay[0].roomEn}`}
+                {acOnDay.length > 1 ? ` +${acOnDay.length - 1}` : ''}
+              </span>
             </div>
           )}
 
@@ -522,8 +661,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <div className="text-left">
               <div className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                 <span>{language === 'TH' ? selectedMonth.nameTh : selectedMonth.nameEn}</span>
-                <span className="text-[#1E60D5] dark:text-blue-400 font-mono">2026</span>
-                {selectedMonthIndex === currentMonthIndex && (
+                <span className="text-[#1E60D5] dark:text-blue-400 font-mono">{selectedYear}</span>
+                {selectedYear === currentYear && selectedMonthIndex === currentMonthIndex && (
                   <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-blue-50 dark:bg-blue-950/60 text-[#1E60D5] dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
                     {language === 'TH' ? 'ปัจจุบัน' : 'Current'}
                   </span>
@@ -549,7 +688,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </button>
 
           {/* Jump to current month button */}
-          {selectedMonthIndex !== currentMonthIndex && (
+          {(selectedYear !== currentYear || selectedMonthIndex !== currentMonthIndex) && (
             <button
               type="button"
               onClick={handleResetToCurrentMonth}
@@ -1023,10 +1162,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               </div>
 
               {/* Legend Badges */}
-              <div className="hidden sm:flex items-center gap-3 text-xs">
+              <div className="hidden sm:flex items-center gap-3 text-xs flex-wrap">
                 <div className="flex items-center gap-1.5">
                   <span className="w-3 h-3 rounded bg-rose-600 inline-block"></span>
                   <span className="text-slate-600 dark:text-slate-300">{language === 'TH' ? 'วันหยุดบริษัท' : 'Company Holiday'}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded bg-cyan-600 inline-block"></span>
+                  <span className="text-slate-600 dark:text-slate-300">{language === 'TH' ? 'นัดล้างแอร์องค์กร' : 'AC Cleaning'}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="w-3 h-3 rounded bg-[#1E60D5] inline-block"></span>
@@ -1143,6 +1286,100 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 <span className="text-emerald-700 dark:text-emerald-400 font-mono text-[11px] font-semibold">Working Month</span>
               </div>
             )}
+
+            {/* Scheduled Corporate AC Cleanings in Selected Month */}
+            {selectedMonthAcBookings.length > 0 && (
+              <div className="p-4 sm:p-5 border-t border-cyan-100 dark:border-cyan-900/50 bg-cyan-50/40 dark:bg-cyan-950/20 space-y-2.5">
+                <div className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <AirVent className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                    <span>
+                      {language === 'TH'
+                        ? `กำหนดการล้างแอร์องค์กรในเดือน ${selectedMonth.nameTh} ${selectedYear}:`
+                        : `Scheduled AC Cleanings in ${selectedMonth.nameEn} ${selectedYear}:`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-mono font-bold text-cyan-700 dark:text-cyan-300">
+                      {selectedMonthAcBookings.length} {language === 'TH' ? 'รายการ' : 'bookings'}
+                    </span>
+                    {onOpenAirConditioners && (
+                      <button
+                        type="button"
+                        onClick={onOpenAirConditioners}
+                        className="text-[11px] font-semibold text-[#1E60D5] dark:text-blue-400 hover:underline cursor-pointer"
+                      >
+                        {language === 'TH' ? 'ไปหน้าแอร์องค์กร →' : 'Manage AC →'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {selectedMonthAcBookings.map((ac) => {
+                    const dayNum = Number((ac.scheduledDateIso || '').split('-')[2] || 0);
+                    const daysUntil = getDaysUntilDate(ac.scheduledDateIso);
+                    const isDueSoon = daysUntil !== null && daysUntil >= 0 && daysUntil <= 2;
+
+                    return (
+                      <div
+                        key={ac.id}
+                        className={`p-3 rounded-xl bg-white dark:bg-slate-800 border flex items-center justify-between gap-3 shadow-2xs ${
+                          isDueSoon
+                            ? 'border-amber-300 dark:border-amber-700'
+                            : 'border-cyan-200 dark:border-cyan-900/60'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className={`w-10 h-10 rounded-lg text-white font-mono font-bold flex flex-col items-center justify-center shrink-0 shadow-2xs ${
+                            isDueSoon ? 'bg-amber-600' : 'bg-cyan-600 dark:bg-cyan-700'
+                          }`}>
+                            <span className="text-[10px] uppercase">{selectedMonth.shortEn}</span>
+                            <span className="text-base leading-none">{dayNum}</span>
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                              <span className="truncate">
+                                {language === 'TH' ? ac.roomTh : ac.roomEn}
+                              </span>
+                              {isDueSoon && (
+                                <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/70 text-amber-800 dark:text-amber-200 font-bold">
+                                  <BellRing className="w-2.5 h-2.5" />
+                                  <span>
+                                    {daysUntil === 0
+                                      ? language === 'TH'
+                                        ? 'วันนี้'
+                                        : 'Today'
+                                      : daysUntil === 1
+                                      ? language === 'TH'
+                                        ? 'พรุ่งนี้'
+                                        : 'Tomorrow'
+                                      : language === 'TH'
+                                      ? 'อีก 2 วัน'
+                                      : 'In 2 days'}
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              {language === 'TH' ? ac.floor : ac.floorEn} &bull; {ac.company} &bull; {ac.unitCount}{' '}
+                              {language === 'TH' ? 'เครื่อง' : 'units'} &bull;{' '}
+                              {formatIsoToDisplayDate(ac.scheduledDateIso)}
+                            </div>
+                          </div>
+                        </div>
+
+                        {ac.quotationRef && (
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800/60 shrink-0">
+                            {ac.quotationRef}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1166,9 +1403,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
           {/* 12-month Grid: 4 columns x 3 rows */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {MONTHS_2026.map((month) => {
+            {activeYearMonths.map((month) => {
               const isSelected = selectedMonthIndex === month.monthIndex;
-              const isCurrent = currentMonthIndex === month.monthIndex;
+              const isCurrent = selectedYear === currentYear && currentMonthIndex === month.monthIndex;
               return (
                 <div
                   key={month.monthNumber}

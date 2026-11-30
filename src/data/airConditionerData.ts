@@ -41,7 +41,8 @@ export const AIR_CONDITIONER_ASSETS: AirConditionerAsset[] = [
     statusLabelTh: 'ล้างเรียบร้อยแล้ว (มาตรฐาน 8 ข้อ)',
     statusLabelEn: 'Cleaned (8-Step Standard)',
     serviceDateTh: '28/11/2026',
-    serviceDateEn: '28/11/2026'
+    serviceDateEn: '28/11/2026',
+    scheduledDateIso: '2026-11-28'
   },
   {
     id: 'ac-2',
@@ -57,7 +58,8 @@ export const AIR_CONDITIONER_ASSETS: AirConditionerAsset[] = [
     statusLabelTh: 'ล้างเรียบร้อยแล้ว (มาตรฐาน 8 ข้อ)',
     statusLabelEn: 'Cleaned (8-Step Standard)',
     serviceDateTh: '28/11/2026',
-    serviceDateEn: '28/11/2026'
+    serviceDateEn: '28/11/2026',
+    scheduledDateIso: '2026-11-28'
   },
   {
     id: 'ac-3',
@@ -74,6 +76,7 @@ export const AIR_CONDITIONER_ASSETS: AirConditionerAsset[] = [
     statusLabelEn: 'Technician Scheduled (Quotation QU-6911024)',
     serviceDateTh: '12/12/2026',
     serviceDateEn: '12/12/2026',
+    scheduledDateIso: '2026-12-12',
     quotationRef: 'QU-6911024'
   },
   {
@@ -91,6 +94,7 @@ export const AIR_CONDITIONER_ASSETS: AirConditionerAsset[] = [
     statusLabelEn: 'Technician Scheduled (Quotation QU-6911024)',
     serviceDateTh: '12/12/2026',
     serviceDateEn: '12/12/2026',
+    scheduledDateIso: '2026-12-12',
     quotationRef: 'QU-6911024'
   },
   {
@@ -217,3 +221,65 @@ export const AIR_CONDITIONER_CHECKLIST: AirConditionerChecklistStep[] = [
     descriptionEn: 'Measure air temperature and verify 100% electrical and cooling performance before handover.'
   }
 ];
+
+export function parseIsoDateLocal(iso?: string): Date | null {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso.trim())) return null;
+  const [y, m, d] = iso.trim().split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) {
+    return null;
+  }
+  return dt;
+}
+
+export function formatIsoToDisplayDate(iso?: string): string {
+  const dt = parseIsoDateLocal(iso);
+  if (!dt) return '';
+  const dd = String(dt.getDate()).padStart(2, '0');
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const yyyy = dt.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+export function getLocalTodayIso(referenceDate: Date = new Date()): string {
+  const yyyy = referenceDate.getFullYear();
+  const mm = String(referenceDate.getMonth() + 1).padStart(2, '0');
+  const dd = String(referenceDate.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export function getDaysUntilDate(iso?: string, referenceDate: Date = new Date()): number | null {
+  const target = parseIsoDateLocal(iso);
+  if (!target) return null;
+  const today = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+  const diffMs = target.getTime() - today.getTime();
+  return Math.round(diffMs / (1000 * 60 * 60 * 24));
+}
+
+export interface AcUpcomingReminderItem {
+  asset: AirConditionerAsset;
+  daysUntil: number; // 0 = today, 1 = tomorrow, 2 = in 2 days
+  dateIso: string;
+  displayDate: string;
+}
+
+export function getUpcomingAcReminders(
+  assets: AirConditionerAsset[],
+  referenceDate: Date = new Date()
+): AcUpcomingReminderItem[] {
+  return assets
+    .filter((asset) => asset.status === 'scheduled' && Boolean(asset.scheduledDateIso))
+    .map((asset) => {
+      const daysUntil = getDaysUntilDate(asset.scheduledDateIso, referenceDate);
+      if (daysUntil === null || daysUntil < 0 || daysUntil > 2) return null;
+      return {
+        asset,
+        daysUntil,
+        dateIso: asset.scheduledDateIso!,
+        displayDate: formatIsoToDisplayDate(asset.scheduledDateIso) || asset.serviceDateTh
+      };
+    })
+    .filter((item): item is AcUpcomingReminderItem => item !== null)
+    .sort((a, b) => a.daysUntil - b.daysUntil);
+}
+

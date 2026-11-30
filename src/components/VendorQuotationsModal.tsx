@@ -104,25 +104,86 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
     }
   };
 
+  const normalizeFileName = (name?: string) => (name || '').trim().toLowerCase();
+
+  const isSupportedQuotationFile = (file: File) => {
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    const mime = (file.type || '').toLowerCase();
+    return (
+      ['pdf', 'png', 'jpg', 'jpeg', 'webp'].includes(ext) ||
+      ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(mime)
+    );
+  };
+
   // Direct zero-form file upload (supports single or multiple files)
   const handleDirectUploadFiles = async (files: FileList | File[]) => {
     const fileArray = Array.from(files || []);
     if (fileArray.length === 0) return;
 
     setQuickUploadError('');
+
+    // 1. Validate duplicate filenames against existing vendor quotations & within batch
+    const existingNames = new Set(
+      quotations.map((q) => normalizeFileName(q.fileName)).filter(Boolean)
+    );
+    const seenInBatch = new Set<string>();
+    const duplicateNames: string[] = [];
+
+    for (const file of fileArray) {
+      const norm = normalizeFileName(file.name);
+      if (!norm) continue;
+      if (existingNames.has(norm) || seenInBatch.has(norm)) {
+        duplicateNames.push(file.name);
+      } else {
+        seenInBatch.add(norm);
+      }
+    }
+
+    if (duplicateNames.length > 0) {
+      setQuickUploadError(
+        language === 'TH'
+          ? `ไม่สามารถอัปโหลดไฟล์ชื่อซ้ำกันได้: "${duplicateNames.join('", "')}" มีอยู่ในรายการแล้ว`
+          : `Duplicate filename not allowed: "${duplicateNames.join('", "')}" already exists.`
+      );
+      if (quickFileInputRef.current) {
+        quickFileInputRef.current.value = '';
+      }
+      return;
+    }
+
+    // 2. Validate file type & size before starting upload
+    for (const file of fileArray) {
+      if (!isSupportedQuotationFile(file)) {
+        setQuickUploadError(
+          language === 'TH'
+            ? `ไฟล์ "${file.name}" ไม่รองรับ (รองรับเฉพาะ PDF, PNG, JPG, WEBP)`
+            : `File "${file.name}" is not supported (PDF, PNG, JPG, WEBP only).`
+        );
+        if (quickFileInputRef.current) {
+          quickFileInputRef.current.value = '';
+        }
+        return;
+      }
+      if (file.size > 15 * 1024 * 1024) {
+        setQuickUploadError(
+          language === 'TH'
+            ? `ไฟล์ "${file.name}" มีขนาดเกิน 15 MB`
+            : `File "${file.name}" exceeds 15 MB limit`
+        );
+        if (quickFileInputRef.current) {
+          quickFileInputRef.current.value = '';
+        }
+        return;
+      }
+    }
+
     setIsQuickUploading(true);
 
     try {
       for (const file of fileArray) {
-        if (file.size > 15 * 1024 * 1024) {
-          throw new Error(
-            language === 'TH'
-              ? `ไฟล์ "${file.name}" มีขนาดเกิน 15 MB`
-              : `File "${file.name}" exceeds 15 MB limit`
-          );
-        }
-
-        const uploaded = await centralSyncService.uploadQuotationFile(file);
+        const uploaded = await centralSyncService.uploadQuotationFile(file, {
+          vendorId: vendor.id
+        });
         const cleanTitle = file.name.replace(/\.[^/.]+$/, '') || file.name;
         const today = new Date().toISOString().split('T')[0];
 
@@ -194,12 +255,35 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!isSupportedQuotationFile(file)) {
+      setFormError(
+        language === 'TH'
+          ? 'รองรับเฉพาะไฟล์ PDF, PNG, JPG, WEBP เท่านั้น'
+          : 'Only PDF, PNG, JPG, WEBP files are supported'
+      );
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
     if (file.size > 15 * 1024 * 1024) {
       setFormError(
         language === 'TH'
           ? 'ขนาดไฟล์ต้องไม่เกิน 15 MB (รองรับ PDF, PNG, JPG, WEBP)'
           : 'File size must not exceed 15 MB (PDF, PNG, JPG, WEBP supported)'
       );
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+    const norm = normalizeFileName(file.name);
+    const isDuplicate = quotations.some(
+      (q) => q.id !== editingQuotation?.id && normalizeFileName(q.fileName) === norm
+    );
+    if (isDuplicate) {
+      setFormError(
+        language === 'TH'
+          ? `ไม่สามารถอัปโหลดไฟล์ชื่อซ้ำกันได้: "${file.name}" มีอยู่ในรายการแล้ว`
+          : `Duplicate filename not allowed: "${file.name}" already exists.`
+      );
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
     setFormError('');
@@ -251,7 +335,10 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
       let finalFileMimeType = existingFileMimeType;
 
       if (selectedFile) {
-        const uploaded = await centralSyncService.uploadQuotationFile(selectedFile);
+        const uploaded = await centralSyncService.uploadQuotationFile(selectedFile, {
+          vendorId: vendor.id,
+          excludeQuotationId: editingQuotation?.id
+        });
         finalFileUrl = uploaded.fileUrl;
         finalFileName = uploaded.fileName;
         finalFileMimeType = uploaded.fileMimeType;

@@ -11,34 +11,85 @@ import {
   EyeOff,
   CheckSquare,
   RotateCcw,
-  Wrench
+  Wrench,
+  CalendarPlus,
+  Calendar as CalendarIcon,
+  BellRing,
+  X,
+  ShieldCheck
 } from 'lucide-react';
-import { AirConditionerStatus } from '../types';
+import { AirConditionerAsset, AirConditionerStatus } from '../types';
 import {
   AIR_CONDITIONER_ASSETS,
   AIR_CONDITIONER_CHECKLIST,
   AIR_CONDITIONER_METADATA,
-  AIR_CONDITIONER_PDF_PATH
+  AIR_CONDITIONER_PDF_PATH,
+  formatIsoToDisplayDate,
+  getDaysUntilDate,
+  getUpcomingAcReminders
 } from '../data/airConditionerData';
 
 interface AirConditionerViewProps {
   language: 'TH' | 'EN';
+  assets?: AirConditionerAsset[];
+  isAdmin?: boolean;
+  onSaveAsset?: (asset: AirConditionerAsset) => Promise<void> | void;
+  onResetAssets?: () => Promise<void> | void;
+  onOpenAdminPinModal?: () => void;
+  onNavigateToCalendar?: (dateIso?: string) => void;
 }
 
-export const AirConditionerView: React.FC<AirConditionerViewProps> = ({ language }) => {
+export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
+  language,
+  assets,
+  isAdmin = false,
+  onSaveAsset,
+  onResetAssets,
+  onOpenAdminPinModal,
+  onNavigateToCalendar
+}) => {
+  const assetList = useMemo(
+    () => (Array.isArray(assets) && assets.length > 0 ? assets : AIR_CONDITIONER_ASSETS),
+    [assets]
+  );
+
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | AirConditionerStatus>('all');
   const [floorFilter, setFloorFilter] = useState<string>('all');
   const [showPdfPreview, setShowPdfPreview] = useState(false);
 
+  // Booking Modal State (Admin)
+  const [bookingTarget, setBookingTarget] = useState<AirConditionerAsset | null>(null);
+  const [bookingStatus, setBookingStatus] = useState<AirConditionerStatus>('scheduled');
+  const [bookingDateIso, setBookingDateIso] = useState<string>('');
+  const [bookingQuotationRef, setBookingQuotationRef] = useState<string>('');
+  const [bookingNotes, setBookingNotes] = useState<string>('');
+  const [bookingError, setBookingError] = useState<string>('');
+  const [isSavingBooking, setIsSavingBooking] = useState(false);
+
+  const upcomingReminders = useMemo(() => getUpcomingAcReminders(assetList), [assetList]);
+
+  const kpiStats = useMemo(() => {
+    let total = 0;
+    let completed = 0;
+    let scheduled = 0;
+    let upcoming = 0;
+    for (const item of assetList) {
+      total += item.unitCount;
+      if (item.status === 'completed') completed += item.unitCount;
+      else if (item.status === 'scheduled') scheduled += item.unitCount;
+      else upcoming += item.unitCount;
+    }
+    return { total, completed, scheduled, upcoming };
+  }, [assetList]);
+
   const floorOptions = useMemo(() => {
-    const uniqueFloors = Array.from(new Set(AIR_CONDITIONER_ASSETS.map((item) => item.floor)));
-    return uniqueFloors;
-  }, []);
+    return Array.from(new Set(assetList.map((item) => item.floor)));
+  }, [assetList]);
 
   const filteredAssets = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    return AIR_CONDITIONER_ASSETS.filter((item) => {
+    return assetList.filter((item) => {
       if (statusFilter !== 'all' && item.status !== statusFilter) return false;
       if (floorFilter !== 'all' && item.floor !== floorFilter) return false;
       if (!q) return true;
@@ -52,10 +103,11 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({ language
         item.typeAndBtuEn.toLowerCase().includes(q) ||
         item.statusLabelTh.toLowerCase().includes(q) ||
         item.statusLabelEn.toLowerCase().includes(q) ||
-        item.serviceDateTh.toLowerCase().includes(q)
+        item.serviceDateTh.toLowerCase().includes(q) ||
+        (item.quotationRef && item.quotationRef.toLowerCase().includes(q))
       );
     });
-  }, [searchQuery, statusFilter, floorFilter]);
+  }, [assetList, searchQuery, statusFilter, floorFilter]);
 
   const filteredUnitSum = useMemo(
     () => filteredAssets.reduce((sum, item) => sum + item.unitCount, 0),
@@ -66,6 +118,88 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({ language
     setSearchQuery('');
     setStatusFilter('all');
     setFloorFilter('all');
+  };
+
+  const openBookingModal = (item: AirConditionerAsset) => {
+    setBookingTarget(item);
+    setBookingStatus(item.status === 'upcoming' ? 'scheduled' : item.status);
+    setBookingDateIso(item.scheduledDateIso || new Date().toISOString().split('T')[0]);
+    setBookingQuotationRef(item.quotationRef || '');
+    setBookingNotes(item.notes || '');
+    setBookingError('');
+  };
+
+  const handleSaveBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bookingTarget) return;
+
+    if ((bookingStatus === 'scheduled' || bookingStatus === 'completed') && !bookingDateIso) {
+      setBookingError(
+        language === 'TH'
+          ? 'กรุณาเลือกวันที่นัดหมาย / วันที่ให้บริการ'
+          : 'Please select a service or scheduled date'
+      );
+      return;
+    }
+
+    setIsSavingBooking(true);
+    setBookingError('');
+
+    try {
+      const displayDate = bookingDateIso ? formatIsoToDisplayDate(bookingDateIso) : '';
+      const qRef = bookingQuotationRef.trim();
+
+      let statusLabelTh = bookingTarget.statusLabelTh;
+      let statusLabelEn = bookingTarget.statusLabelEn;
+      let serviceDateTh = bookingTarget.serviceDateTh;
+      let serviceDateEn = bookingTarget.serviceDateEn;
+
+      if (bookingStatus === 'scheduled') {
+        statusLabelTh = qRef
+          ? `กำหนดการนัดหมายช่าง (ใบเสนอราคา ${qRef})`
+          : 'บุคกำหนดการนัดหมายล้างแอร์แล้ว';
+        statusLabelEn = qRef
+          ? `Technician Scheduled (Quotation ${qRef})`
+          : 'Cleaning Appointment Scheduled';
+        serviceDateTh = displayDate || serviceDateTh;
+        serviceDateEn = displayDate || serviceDateEn;
+      } else if (bookingStatus === 'completed') {
+        statusLabelTh = 'ล้างเรียบร้อยแล้ว (มาตรฐาน 8 ข้อ)';
+        statusLabelEn = 'Cleaned (8-Step Standard)';
+        serviceDateTh = displayDate || serviceDateTh;
+        serviceDateEn = displayDate || serviceDateEn;
+      } else {
+        statusLabelTh = 'รอบบริการถัดไป (รอถึงกำหนด)';
+        statusLabelEn = 'Next Service Cycle';
+        serviceDateTh = 'รอถึงรอบบริการ';
+        serviceDateEn = 'Pending Next Cycle';
+      }
+
+      const updated: AirConditionerAsset = {
+        ...bookingTarget,
+        status: bookingStatus,
+        statusLabelTh,
+        statusLabelEn,
+        serviceDateTh,
+        serviceDateEn,
+        scheduledDateIso: bookingStatus === 'upcoming' ? '' : bookingDateIso,
+        quotationRef: qRef || undefined,
+        notes: bookingNotes.trim() || undefined
+      };
+
+      if (onSaveAsset) {
+        await onSaveAsset(updated);
+      }
+      setBookingTarget(null);
+    } catch {
+      setBookingError(
+        language === 'TH'
+          ? 'ไม่สามารถบันทึกกำหนดการได้ กรุณาลองใหม่อีกครั้ง'
+          : 'Failed to save booking schedule.'
+      );
+    } finally {
+      setIsSavingBooking(false);
+    }
   };
 
   return (
@@ -98,8 +232,31 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({ language
           </div>
         </div>
 
-        {/* Document Actions */}
+        {/* Document & Calendar Actions */}
         <div className="flex items-center gap-2 flex-wrap shrink-0">
+          {!isAdmin && onOpenAdminPinModal && (
+            <button
+              type="button"
+              onClick={onOpenAdminPinModal}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#1E60D5] dark:text-blue-400" />
+              <span>{language === 'TH' ? 'โหมดผู้ดูแล (บุควันล้าง)' : 'Admin (Book Date)'}</span>
+            </button>
+          )}
+
+          {isAdmin && onResetAssets && (
+            <button
+              type="button"
+              onClick={() => onResetAssets()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title={language === 'TH' ? 'รีเซ็ตข้อมูลตามเอกสาร PDF ต้นฉบับ' : 'Reset to PDF Defaults'}
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{language === 'TH' ? 'รีเซ็ตข้อมูล' : 'Reset'}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setShowPdfPreview((prev) => !prev)}
@@ -131,6 +288,65 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({ language
         </div>
       </div>
 
+      {/* Upcoming 1-2 Day Advance Reminder Callout */}
+      {upcomingReminders.length > 0 && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/70 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+              <BellRing className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <div className="text-sm font-bold text-amber-950 dark:text-amber-100">
+                {language === 'TH'
+                  ? 'แจ้งเตือนนัดหมายล้างแอร์องค์กรที่กำลังจะถึง (ล่วงหน้า 1–2 วัน)'
+                  : 'Upcoming AC Cleaning Appointment Reminder (1–2 Days Notice)'}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {upcomingReminders.map(({ asset, daysUntil, displayDate }) => {
+                  const countdownLabel =
+                    daysUntil === 0
+                      ? language === 'TH'
+                        ? 'วันนี้'
+                        : 'Today'
+                      : daysUntil === 1
+                      ? language === 'TH'
+                        ? 'พรุ่งนี้ (อีก 1 วัน)'
+                        : 'Tomorrow (1 day)'
+                      : language === 'TH'
+                      ? 'อีก 2 วัน'
+                      : 'In 2 days';
+                  return (
+                    <span
+                      key={asset.id}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 dark:bg-slate-900/80 border border-amber-200 dark:border-amber-800 text-xs font-semibold text-amber-900 dark:text-amber-200"
+                    >
+                      <AirVent className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span>
+                        {language === 'TH' ? asset.roomTh : asset.roomEn} ({asset.company})
+                      </span>
+                      <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
+                        · {displayDate} · {countdownLabel}
+                      </span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {onNavigateToCalendar && (
+            <button
+              type="button"
+              onClick={() => onNavigateToCalendar(upcomingReminders[0]?.dateIso)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <CalendarIcon className="w-3.5 h-3.5" />
+              <span>{language === 'TH' ? 'ดูในปฏิทินองค์กร' : 'View in Calendar'}</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Collapsible Embedded Original PDF Preview */}
       {showPdfPreview && (
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs">
@@ -161,7 +377,7 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({ language
         </div>
       )}
 
-      {/* KPI Summary Strip (5 metrics matching PDF) */}
+      {/* KPI Summary Strip (5 metrics matching PDF & live booking state) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
         {/* 1. Total */}
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-2">
@@ -169,7 +385,7 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({ language
             {language === 'TH' ? 'เครื่อง (ทั้งหมด)' : 'Total Units'}
           </div>
           <div className="text-2xl font-extrabold font-mono tabular-nums text-[#1E60D5] dark:text-blue-400">
-            {AIR_CONDITIONER_METADATA.totalUnits}
+            {kpiStats.total}
           </div>
           <div className="text-xs text-slate-500 dark:text-slate-400">
             {language === 'TH' ? 'แอร์ทุกชั้นทุกห้อง' : 'All floors & rooms'}
@@ -182,7 +398,7 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({ language
             {language === 'TH' ? 'เครื่อง (ล้างแล้ว)' : 'Units Cleaned'}
           </div>
           <div className="text-2xl font-extrabold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
-            {AIR_CONDITIONER_METADATA.completedUnits}
+            {kpiStats.completed}
           </div>
           <div className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
             {language === 'TH'
@@ -197,12 +413,12 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({ language
             {language === 'TH' ? 'เครื่อง (นัดหมาย)' : 'Scheduled Units'}
           </div>
           <div className="text-2xl font-extrabold font-mono tabular-nums text-amber-600 dark:text-amber-400">
-            {AIR_CONDITIONER_METADATA.scheduledUnits}
+            {kpiStats.scheduled}
           </div>
           <div className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
             {language === 'TH'
-              ? AIR_CONDITIONER_METADATA.scheduledNoteTh
-              : AIR_CONDITIONER_METADATA.scheduledNoteEn}
+              ? 'ซิงค์ลงปฏิทินองค์กรอัตโนมัติ'
+              : 'Synced to Org Calendar'}
           </div>
         </div>
 
@@ -212,7 +428,7 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({ language
             {language === 'TH' ? 'เครื่อง (รอบถัดไป)' : 'Next Service Cycle'}
           </div>
           <div className="text-2xl font-extrabold font-mono tabular-nums text-slate-700 dark:text-slate-200">
-            {AIR_CONDITIONER_METADATA.upcomingUnits}
+            {kpiStats.upcoming}
           </div>
           <div className="text-xs text-slate-500 dark:text-slate-400">
             {language === 'TH'
@@ -251,8 +467,8 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({ language
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {language === 'TH'
-                  ? `ผู้ให้บริการ: ${AIR_CONDITIONER_METADATA.vendorNameTh} · แสดง ${filteredAssets.length} รายการ (${filteredUnitSum} เครื่อง)`
-                  : `Vendor: ${AIR_CONDITIONER_METADATA.vendorNameEn} · Showing ${filteredAssets.length} locations (${filteredUnitSum} units)`}
+                  ? `ผู้ให้บริการ: ${AIR_CONDITIONER_METADATA.vendorNameTh} · แสดง ${filteredAssets.length} รายการ (${filteredUnitSum} เครื่อง) · รายการที่บุควันล้างจะแสดงในปฏิทินองค์กรอัตโนมัติ`
+                  : `Vendor: ${AIR_CONDITIONER_METADATA.vendorNameEn} · Showing ${filteredAssets.length} locations (${filteredUnitSum} units) · Scheduled bookings sync to Org Calendar`}
               </p>
             </div>
 
@@ -359,6 +575,9 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({ language
                   <th className="py-3 px-4 text-right whitespace-nowrap">
                     {language === 'TH' ? 'วันที่บริการ / นัดหมาย' : 'Service / Schedule'}
                   </th>
+                  <th className="py-3 px-4 text-center whitespace-nowrap">
+                    {language === 'TH' ? 'ปฏิทิน / บุค' : 'Calendar'}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
@@ -383,11 +602,18 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({ language
                         };
 
                   const StatusIcon = statusConfig.icon;
+                  const daysUntil =
+                    item.status === 'scheduled' ? getDaysUntilDate(item.scheduledDateIso) : null;
+                  const isDueSoon = daysUntil !== null && daysUntil >= 0 && daysUntil <= 2;
 
                   return (
                     <tr
                       key={item.id}
-                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                      className={`transition-colors ${
+                        isDueSoon
+                          ? 'bg-amber-50/40 dark:bg-amber-950/20 hover:bg-amber-50/70 dark:hover:bg-amber-950/30'
+                          : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
+                      }`}
                     >
                       <td className="py-3 px-4 font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
                         {language === 'TH' ? item.floor : item.floorEn}
@@ -396,7 +622,12 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({ language
                         {item.company}
                       </td>
                       <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-200">
-                        {language === 'TH' ? item.roomTh : item.roomEn}
+                        <div>{language === 'TH' ? item.roomTh : item.roomEn}</div>
+                        {item.notes && (
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            {item.notes}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-white whitespace-nowrap">
                         {item.unitCount}
@@ -411,9 +642,61 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({ language
                             {language === 'TH' ? item.statusLabelTh : item.statusLabelEn}
                           </span>
                         </div>
+                        {isDueSoon && (
+                          <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-[10px] font-bold ml-0 sm:ml-2">
+                            <BellRing className="w-3 h-3 shrink-0" />
+                            <span>
+                              {daysUntil === 0
+                                ? language === 'TH'
+                                  ? 'ถึงกำหนดวันนี้'
+                                  : 'Due Today'
+                                : daysUntil === 1
+                                ? language === 'TH'
+                                  ? 'พรุ่งนี้ (อีก 1 วัน)'
+                                  : 'Tomorrow'
+                                : language === 'TH'
+                                ? 'อีก 2 วัน'
+                                : 'In 2 Days'}
+                            </span>
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-right font-mono tabular-nums font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
                         {language === 'TH' ? item.serviceDateTh : item.serviceDateEn}
+                      </td>
+                      <td className="py-3 px-4 text-center whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          {item.status === 'scheduled' && item.scheduledDateIso && onNavigateToCalendar && (
+                            <button
+                              type="button"
+                              onClick={() => onNavigateToCalendar(item.scheduledDateIso)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800/70 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-[11px] font-semibold transition-colors cursor-pointer"
+                              title={language === 'TH' ? 'เปิดดูในปฏิทินองค์กร' : 'View in Org Calendar'}
+                            >
+                              <CalendarIcon className="w-3 h-3 shrink-0" />
+                              <span>{language === 'TH' ? 'ลงปฏิทินแล้ว' : 'In Calendar'}</span>
+                            </button>
+                          )}
+
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => openBookingModal(item)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/70 text-[#1E60D5] dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-[11px] font-semibold transition-colors cursor-pointer"
+                            >
+                              <CalendarPlus className="w-3 h-3 shrink-0" />
+                              <span>
+                                {item.status === 'scheduled'
+                                  ? language === 'TH'
+                                    ? 'แก้ไขนัด'
+                                    : 'Edit Date'
+                                  : language === 'TH'
+                                  ? 'บุควันล้าง'
+                                  : 'Book Date'}
+                              </span>
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -429,10 +712,10 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({ language
                   <td className="py-3 px-4 text-right font-mono tabular-nums text-[#1E60D5] dark:text-blue-400 whitespace-nowrap">
                     {filteredUnitSum} {language === 'TH' ? 'เครื่อง' : 'units'}
                   </td>
-                  <td colSpan={2} className="py-3 px-4 text-slate-600 dark:text-slate-300 font-semibold">
+                  <td colSpan={3} className="py-3 px-4 text-slate-600 dark:text-slate-300 font-semibold">
                     {language === 'TH'
-                      ? `ล้างในรอบนี้ ${AIR_CONDITIONER_METADATA.quotationUnitCount} เครื่อง (เสร็จ ${AIR_CONDITIONER_METADATA.completedUnits} + นัดหมาย ${AIR_CONDITIONER_METADATA.scheduledUnits}) · ${AIR_CONDITIONER_METADATA.vendorNameTh}`
-                      : `Current batch: ${AIR_CONDITIONER_METADATA.quotationUnitCount} units (${AIR_CONDITIONER_METADATA.completedUnits} done + ${AIR_CONDITIONER_METADATA.scheduledUnits} scheduled) · ${AIR_CONDITIONER_METADATA.vendorNameEn}`}
+                      ? `ล้างเสร็จ ${kpiStats.completed} เครื่อง · นัดหมาย ${kpiStats.scheduled} เครื่อง · ${AIR_CONDITIONER_METADATA.vendorNameTh}`
+                      : `${kpiStats.completed} cleaned · ${kpiStats.scheduled} scheduled · ${AIR_CONDITIONER_METADATA.vendorNameEn}`}
                   </td>
                   <td className="py-3 px-4 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                     {language === 'TH'
@@ -509,6 +792,148 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({ language
           ))}
         </div>
       </section>
+
+      {/* Admin AC Cleaning Booking Modal */}
+      {bookingTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in"
+          onClick={() => setBookingTarget(null)}
+        >
+          <div
+            className="relative w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#1E60D5] dark:text-blue-400 flex items-center justify-center shrink-0">
+                  <CalendarPlus className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {language === 'TH' ? 'บุควันล้างแอร์องค์กร' : 'Book AC Cleaning Date'}
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    {language === 'TH' ? bookingTarget.roomTh : bookingTarget.roomEn} · {bookingTarget.company}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBookingTarget(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveBooking} className="p-5 space-y-4">
+              {bookingError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-300 text-xs">
+                  {bookingError}
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {language === 'TH' ? 'สถานะการบำรุงรักษา' : 'Maintenance Status'}
+                </label>
+                <select
+                  value={bookingStatus}
+                  onChange={(e) => setBookingStatus(e.target.value as AirConditionerStatus)}
+                  className="w-full text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E60D5]"
+                >
+                  <option value="scheduled">
+                    {language === 'TH'
+                      ? 'นัดหมายช่าง (ลงปฏิทินองค์กร + แจ้งเตือนล่วงหน้า 1-2 วัน)'
+                      : 'Scheduled (Sync to Calendar + 1-2 Day Reminder)'}
+                  </option>
+                  <option value="completed">
+                    {language === 'TH' ? 'ล้างเรียบร้อยแล้ว' : 'Cleaned (Completed)'}
+                  </option>
+                  <option value="upcoming">
+                    {language === 'TH' ? 'รอบบริการถัดไป (ยังไม่ระบุวันนัด)' : 'Next Service Cycle (Unscheduled)'}
+                  </option>
+                </select>
+              </div>
+
+              {bookingStatus !== 'upcoming' && (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    {language === 'TH' ? 'วันที่นัดหมาย / วันที่ล้างแอร์' : 'Scheduled / Service Date'}
+                  </label>
+                  <input
+                    type="date"
+                    value={bookingDateIso}
+                    onChange={(e) => setBookingDateIso(e.target.value)}
+                    className="w-full text-xs font-mono rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E60D5]"
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {language === 'TH' ? 'อ้างอิงเลขที่ใบเสนอราคา (ถ้ามี)' : 'Quotation Ref (Optional)'}
+                </label>
+                <input
+                  type="text"
+                  value={bookingQuotationRef}
+                  onChange={(e) => setBookingQuotationRef(e.target.value)}
+                  placeholder="เช่น QU-6911024"
+                  className="w-full text-xs font-mono rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E60D5]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {language === 'TH' ? 'หมายเหตุเพิ่มเติม' : 'Notes'}
+                </label>
+                <input
+                  type="text"
+                  value={bookingNotes}
+                  onChange={(e) => setBookingNotes(e.target.value)}
+                  placeholder={language === 'TH' ? 'เช่น ช่างเข้าเวลา 09:00 น.' : 'e.g. Technician arrives at 09:00'}
+                  className="w-full text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E60D5]"
+                />
+              </div>
+
+              {bookingStatus === 'scheduled' && (
+                <div className="p-3 rounded-xl bg-cyan-50/80 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800/70 text-[11px] text-cyan-800 dark:text-cyan-200 flex items-start gap-2">
+                  <CalendarIcon className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>
+                    {language === 'TH'
+                      ? 'ระบบจะลงวันนัดหมายนี้ในหน้า "ปฏิทินองค์กร" โดยอัตโนมัติ และแจ้งเตือนล่วงหน้าก่อนถึงวันนัด 1–2 วัน'
+                      : 'This booking will automatically appear on the Organization Calendar and trigger a 1–2 day advance reminder.'}
+                  </span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  disabled={isSavingBooking}
+                  onClick={() => setBookingTarget(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  {language === 'TH' ? 'ยกเลิก' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingBooking}
+                  className="px-4 py-2 rounded-xl bg-[#1E60D5] hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-bold shadow-xs cursor-pointer"
+                >
+                  {isSavingBooking
+                    ? language === 'TH'
+                      ? 'กำลังบันทึก...'
+                      : 'Saving...'
+                    : language === 'TH'
+                    ? 'บันทึกนัดหมาย'
+                    : 'Save Booking'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

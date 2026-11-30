@@ -3,6 +3,12 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { centralStore } from './src/server/centralStore';
+import {
+  saveQuotationBase64,
+  handleQuotationChunkUpload,
+  resolveQuotationFileForServing,
+  cleanupQuotationFileIfUnreferenced
+} from './src/server/quotationUploadHelper';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -24,8 +30,8 @@ const getPort = (): number => {
 const PORT = getPort();
 const app = express();
 
-app.use(express.json({ limit: '25mb' }));
-app.use(express.urlencoded({ extended: true, limit: '25mb' }));
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 // Enable CORS for LAN devices
 app.use((req, res, next) => {
@@ -292,90 +298,25 @@ app.post('/api/portal-data/reset-vendors', (req, res) => {
   res.json({ success: true, vendors: reset });
 });
 
-// 8.2. Vendor Quotations Upload, File Serving & CRUD Endpoints (Saved in data/quotations/)
-const QUOTATIONS_DIR = path.resolve(process.cwd(), 'data', 'quotations');
-
-const ensureQuotationsDir = () => {
-  if (!fs.existsSync(QUOTATIONS_DIR)) {
-    fs.mkdirSync(QUOTATIONS_DIR, { recursive: true });
-  }
-};
-
-const ALLOWED_QUOTATION_MIME: Record<string, string> = {
-  'application/pdf': 'pdf',
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/jpg': 'jpg',
-  'image/webp': 'webp',
-};
-
-const ALLOWED_QUOTATION_EXT = new Set(['pdf', 'png', 'jpg', 'jpeg', 'webp']);
-
+// 8.2. Vendor Quotations Upload (Direct & Chunked), File Serving & CRUD Endpoints (Saved in data/quotations/)
 app.post('/api/quotations/upload', (req, res) => {
-  try {
-    const { fileName, mimeType, dataBase64 } = req.body || {};
-    if (!dataBase64 || typeof dataBase64 !== 'string') {
-      return res.status(400).json({ error: 'File content is required' });
-    }
+  const result = saveQuotationBase64(req.body || {});
+  return res.status(result.statusCode).json(result.body);
+});
 
-    const rawBase64 = dataBase64.includes(',') ? dataBase64.split(',').pop() || '' : dataBase64;
-    const buffer = Buffer.from(rawBase64, 'base64');
-    if (buffer.length === 0) {
-      return res.status(400).json({ error: 'Uploaded file is empty' });
-    }
-    if (buffer.length > 15 * 1024 * 1024) {
-      return res.status(413).json({ error: 'File exceeds 15MB limit' });
-    }
-
-    const cleanOriginalName = path.basename(String(fileName || 'quotation.pdf'));
-    const rawExt = path.extname(cleanOriginalName).replace('.', '').toLowerCase();
-    const mappedExt = ALLOWED_QUOTATION_MIME[String(mimeType || '').toLowerCase()];
-    const ext = ALLOWED_QUOTATION_EXT.has(rawExt) ? rawExt : mappedExt;
-
-    if (!ext) {
-      return res.status(400).json({ error: 'Only PDF, PNG, JPG, and WEBP files are supported' });
-    }
-
-    ensureQuotationsDir();
-    const storedName = `quo-${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
-    const targetPath = path.resolve(QUOTATIONS_DIR, storedName);
-    fs.writeFileSync(targetPath, buffer);
-
-    res.json({
-      success: true,
-      fileUrl: `/api/quotations/files/${storedName}`,
-      fileName: cleanOriginalName,
-      fileMimeType: mimeType || (ext === 'pdf' ? 'application/pdf' : `image/${ext === 'jpg' ? 'jpeg' : ext}`),
-    });
-  } catch (err) {
-    console.error('[QuotationUpload] Error saving quotation file:', err);
-    res.status(500).json({ error: 'Failed to save uploaded quotation file' });
-  }
+app.post('/api/quotations/upload-chunk', (req, res) => {
+  const result = handleQuotationChunkUpload(req.body || {});
+  return res.status(result.statusCode).json(result.body);
 });
 
 app.get('/api/quotations/files/:filename', (req, res) => {
-  const safeName = path.basename(req.params.filename || '');
-  if (!safeName || !/^[a-zA-Z0-9._-]+$/.test(safeName)) {
-    return res.status(400).json({ error: 'Invalid filename' });
-  }
-  const filePath = path.resolve(QUOTATIONS_DIR, safeName);
-  if (!filePath.startsWith(QUOTATIONS_DIR) || !fs.existsSync(filePath)) {
+  const fileInfo = resolveQuotationFileForServing(req.params.filename);
+  if (!fileInfo) {
     return res.status(404).json({ error: 'Quotation file not found' });
   }
-
-  const ext = path.extname(safeName).replace('.', '').toLowerCase();
-  const contentType =
-    ext === 'pdf'
-      ? 'application/pdf'
-      : ext === 'png'
-      ? 'image/png'
-      : ext === 'webp'
-      ? 'image/webp'
-      : 'image/jpeg';
-
-  res.setHeader('Content-Type', contentType);
-  res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
-  res.sendFile(filePath);
+  res.setHeader('Content-Type', fileInfo.contentType);
+  res.setHeader('Content-Disposition', `inline; filename="${fileInfo.safeName}"`);
+  res.sendFile(fileInfo.filePath);
 });
 
 app.post('/api/vendor-contacts/:vendorId/quotations', (req, res) => {
@@ -400,8 +341,15 @@ app.post('/api/vendor-contacts/:vendorId/quotations', (req, res) => {
   };
 
   const result = centralStore.saveVendorQuotation(vendorId, payload);
-  if (!result) {
+  if (result.status === 'not_found') {
     return res.status(404).json({ error: 'Vendor not found' });
+  }
+  if (result.status === 'duplicate') {
+    return res.status(409).json({
+      success: false,
+      code: 'DUPLICATE_FILENAME',
+      error: `มีไฟล์ชื่อ "${result.duplicateFileName}" อยู่ในรายการแล้ว ไม่สามารถอัปโหลดไฟล์ชื่อซ้ำกันได้`
+    });
   }
   res.json({ success: true, vendor: result.vendor, quotation: result.quotation });
 });
@@ -418,27 +366,32 @@ const handleDeleteVendorQuotation = (req: express.Request, res: express.Response
     return res.status(404).json({ error: 'Vendor or quotation not found' });
   }
 
-  // Clean up local uploaded file if no other quotation references it
-  if (result.deletedFileUrl && result.deletedFileUrl.startsWith('/api/quotations/files/')) {
-    const fileName = path.basename(result.deletedFileUrl);
-    if (/^[a-zA-Z0-9._-]+$/.test(fileName)) {
-      const stillReferenced = centralStore.getVendorContacts().some((v) =>
-        (v.quotations || []).some((q) => q.fileUrl === result.deletedFileUrl)
-      );
-      if (!stillReferenced) {
-        const targetPath = path.resolve(QUOTATIONS_DIR, fileName);
-        if (targetPath.startsWith(QUOTATIONS_DIR) && fs.existsSync(targetPath)) {
-          try { fs.unlinkSync(targetPath); } catch {}
-        }
-      }
-    }
-  }
+  cleanupQuotationFileIfUnreferenced(result.deletedFileUrl);
 
   res.json({ success: true, vendor: result.vendor, id: quotationId });
 };
 
 app.post('/api/vendor-contacts/:vendorId/quotations/delete', handleDeleteVendorQuotation);
 app.delete('/api/vendor-contacts/:vendorId/quotations/:quotationId', handleDeleteVendorQuotation);
+
+// 8.3. Corporate Air Conditioners Maintenance Schedule Endpoints
+app.get('/api/air-conditioners', (req, res) => {
+  res.json({ success: true, airConditioners: centralStore.getAirConditioners() });
+});
+
+app.post('/api/air-conditioners', (req, res) => {
+  const body = req.body;
+  if (!body || !body.id) {
+    return res.status(400).json({ error: 'Air conditioner ID is required' });
+  }
+  const saved = centralStore.saveAirConditioner(body);
+  res.json({ success: true, asset: saved, airConditioners: centralStore.getAirConditioners() });
+});
+
+app.post('/api/air-conditioners/reset', (req, res) => {
+  const reset = centralStore.resetAirConditioners();
+  res.json({ success: true, airConditioners: reset });
+});
 
 // 8.5. Qisheng Group Affiliates Endpoints (Persisted in data/affiliates.json)
 app.get('/api/affiliates', (req, res) => {

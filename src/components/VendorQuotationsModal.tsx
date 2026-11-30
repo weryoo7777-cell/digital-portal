@@ -12,10 +12,6 @@ import {
   Download,
   Eye,
   EyeOff,
-  Clock,
-  CheckCircle2,
-  XCircle,
-  Sparkles,
   AlertCircle,
   ShieldCheck,
   Link2,
@@ -23,7 +19,7 @@ import {
   Search,
   Loader2
 } from 'lucide-react';
-import { VendorContact, VendorQuotation, QuotationStatus } from '../types';
+import { VendorContact, VendorQuotation } from '../types';
 import { copyToClipboard } from '../utils/clipboard';
 import { centralSyncService } from '../services/centralSyncService';
 
@@ -107,7 +103,6 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
   const [formAmount, setFormAmount] = useState('');
   const [formIssueDate, setFormIssueDate] = useState('');
   const [formValidUntil, setFormValidUntil] = useState('');
-  const [formStatus, setFormStatus] = useState<QuotationStatus>('pending');
   const [formExternalUrl, setFormExternalUrl] = useState('');
   const [formNotes, setFormNotes] = useState('');
 
@@ -260,7 +255,6 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
     setFormAmount('');
     setFormIssueDate(new Date().toISOString().split('T')[0]);
     setFormValidUntil('');
-    setFormStatus('pending');
     setFormExternalUrl('');
     setFormNotes('');
     setExistingFileUrl(undefined);
@@ -278,7 +272,6 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
     setFormAmount(q.amount !== undefined && q.amount !== null ? String(q.amount) : '');
     setFormIssueDate(q.issueDate || new Date().toISOString().split('T')[0]);
     setFormValidUntil(q.validUntil || '');
-    setFormStatus(q.status || 'pending');
     setFormExternalUrl(q.externalUrl || '');
     setFormNotes(q.notes || '');
     setExistingFileUrl(q.fileUrl);
@@ -397,7 +390,7 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
         amount: parsedAmount,
         issueDate: formIssueDate || new Date().toISOString().split('T')[0],
         validUntil: formValidUntil || undefined,
-        status: formStatus,
+        status: editingQuotation?.status || 'pending',
         fileUrl: finalFileUrl,
         fileName: finalFileName,
         fileMimeType: finalFileMimeType,
@@ -417,44 +410,6 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
       );
     } finally {
       setIsSubmitting(false);
-    }
-  };
-
-  const getStatusDisplay = (status: QuotationStatus) => {
-    switch (status) {
-      case 'approved':
-        return {
-          icon: CheckCircle2,
-          labelTh: 'อนุมัติแล้ว',
-          labelEn: 'Approved',
-          className:
-            'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800/70'
-        };
-      case 'completed':
-        return {
-          icon: Sparkles,
-          labelTh: 'ดำเนินการเสร็จสิ้น',
-          labelEn: 'Completed',
-          className:
-            'text-[#1E60D5] dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800/70'
-        };
-      case 'rejected':
-        return {
-          icon: XCircle,
-          labelTh: 'ไม่อนุมัติ / ยกเลิก',
-          labelEn: 'Rejected',
-          className:
-            'text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800/70'
-        };
-      case 'pending':
-      default:
-        return {
-          icon: Clock,
-          labelTh: 'รออนุมัติ',
-          labelEn: 'Pending',
-          className:
-            'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800/70'
-        };
     }
   };
 
@@ -693,7 +648,7 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
                   />
                 </div>
 
-                <div className="space-y-1">
+                <div className="space-y-1 sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                     {language === 'TH' ? 'เลขที่ใบเสนอราคา (ไม่บังคับ)' : 'Quotation No. (Optional)'}
                   </label>
@@ -704,22 +659,6 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
                     placeholder="เช่น QU-6911024"
                     className="w-full text-xs font-mono rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E60D5]"
                   />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    {language === 'TH' ? 'สถานะใบเสนอราคา' : 'Status'}
-                  </label>
-                  <select
-                    value={formStatus}
-                    onChange={(e) => setFormStatus(e.target.value as QuotationStatus)}
-                    className="w-full text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E60D5]"
-                  >
-                    <option value="pending">{language === 'TH' ? 'รออนุมัติ' : 'Pending Approval'}</option>
-                    <option value="approved">{language === 'TH' ? 'อนุมัติแล้ว' : 'Approved'}</option>
-                    <option value="completed">{language === 'TH' ? 'ดำเนินการเสร็จสิ้น' : 'Completed'}</option>
-                    <option value="rejected">{language === 'TH' ? 'ไม่อนุมัติ / ยกเลิก' : 'Rejected / Cancelled'}</option>
-                  </select>
                 </div>
 
                 <div className="space-y-1 sm:col-span-2">
@@ -896,8 +835,6 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
               {filteredQuotations.length > 0 ? (
                 <div className="space-y-3">
                   {filteredQuotations.map((q) => {
-                    const statusMeta = getStatusDisplay(q.status);
-                    const StatusIcon = statusMeta.icon;
                     const formattedAmount = formatAmount(q.amount);
                     const isPreviewOpen = previewQuotationId === q.id;
                     const isConfirmingDelete = confirmDeleteId === q.id;
@@ -910,33 +847,25 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
                       >
                         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
                           <div className="space-y-1 min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              {q.quotationNo && q.quotationNo.trim() !== '' && (
-                                <>
-                                  <span className="font-mono font-extrabold text-sm text-[#1E60D5] dark:text-blue-400">
-                                    {q.quotationNo}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleCopyNo(q.quotationNo!, q.id)}
-                                    className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                                    title={language === 'TH' ? 'คัดลอกเลขที่ใบเสนอราคา' : 'Copy Quotation No.'}
-                                  >
-                                    {copiedId === q.id ? (
-                                      <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                                    ) : (
-                                      <Copy className="w-3 h-3" />
-                                    )}
-                                  </button>
-                                </>
-                              )}
-                              <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-semibold ${statusMeta.className}`}
-                              >
-                                <StatusIcon className="w-3 h-3 shrink-0" />
-                                <span>{language === 'TH' ? statusMeta.labelTh : statusMeta.labelEn}</span>
-                              </span>
-                            </div>
+                            {q.quotationNo && q.quotationNo.trim() !== '' && (
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-mono font-extrabold text-sm text-[#1E60D5] dark:text-blue-400">
+                                  {q.quotationNo}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyNo(q.quotationNo!, q.id)}
+                                  className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                  title={language === 'TH' ? 'คัดลอกเลขที่ใบเสนอราคา' : 'Copy Quotation No.'}
+                                >
+                                  {copiedId === q.id ? (
+                                    <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                                  ) : (
+                                    <Copy className="w-3 h-3" />
+                                  )}
+                                </button>
+                              </div>
+                            )}
 
                             <h4 className="text-sm font-bold text-slate-900 dark:text-white leading-snug break-all sm:break-words">
                               {q.title}

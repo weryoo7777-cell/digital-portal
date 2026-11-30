@@ -27,8 +27,9 @@ import {
   Wrench,
   RotateCcw
 } from 'lucide-react';
-import { VendorContact, VendorCategory } from '../types';
+import { VendorContact, VendorCategory, VendorQuotation } from '../types';
 import { copyToClipboard } from '../utils/clipboard';
+import { VendorQuotationsModal } from './VendorQuotationsModal';
 
 interface VendorContactViewProps {
   vendors: VendorContact[];
@@ -36,6 +37,8 @@ interface VendorContactViewProps {
   onUpdateVendor: (vendor: VendorContact) => void;
   onDeleteVendor: (vendorId: string) => void;
   onResetDefaultVendors?: () => void;
+  onSaveQuotation?: (vendorId: string, quotation: VendorQuotation) => Promise<void> | void;
+  onDeleteQuotation?: (vendorId: string, quotationId: string) => Promise<void> | void;
   isAdmin?: boolean;
   language: 'TH' | 'EN';
   onOpenAdminPinModal?: () => void;
@@ -47,6 +50,8 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
   onUpdateVendor,
   onDeleteVendor,
   onResetDefaultVendors,
+  onSaveQuotation,
+  onDeleteQuotation,
   isAdmin = false,
   language,
   onOpenAdminPinModal
@@ -59,6 +64,7 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingVendor, setEditingVendor] = useState<VendorContact | null>(null);
   const [vendorToDelete, setVendorToDelete] = useState<VendorContact | null>(null);
+  const [quotationModalVendorId, setQuotationModalVendorId] = useState<string | null>(null);
 
   // Form State
   const [formName, setFormName] = useState('');
@@ -540,20 +546,44 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
                   </div>
                 </div>
 
-                {/* Bottom Footer: Operating Hours & Contract info */}
-                <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-400 dark:text-slate-500 space-y-1">
-                  {vendor.operatingHours && (
-                    <div className="flex items-center gap-1.5">
-                      <Clock className="w-3 h-3 shrink-0" />
-                      <span className="truncate">{vendor.operatingHours}</span>
+                {/* Bottom Footer: Operating Hours, Contract info & Quotations Button (Option A) */}
+                <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-400 dark:text-slate-500 space-y-2">
+                  {(vendor.operatingHours || vendor.contractNumber) && (
+                    <div className="space-y-1">
+                      {vendor.operatingHours && (
+                        <div className="flex items-center gap-1.5">
+                          <Clock className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{vendor.operatingHours}</span>
+                        </div>
+                      )}
+                      {vendor.contractNumber && (
+                        <div className="flex items-center gap-1.5">
+                          <FileText className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{language === 'TH' ? 'เลขที่สัญญา:' : 'Contract:'} {vendor.contractNumber}</span>
+                        </div>
+                      )}
                     </div>
                   )}
-                  {vendor.contractNumber && (
-                    <div className="flex items-center gap-1.5">
-                      <FileText className="w-3 h-3 shrink-0" />
-                      <span className="truncate">{language === 'TH' ? 'เลขที่สัญญา:' : 'Contract:'} {vendor.contractNumber}</span>
-                    </div>
-                  )}
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setQuotationModalVendorId(vendor.id);
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-blue-50 dark:hover:bg-blue-950/60 border border-slate-200/80 dark:border-slate-700 hover:border-blue-300 dark:hover:border-blue-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-[#1E60D5] dark:hover:text-blue-300 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5 text-[#1E60D5] dark:text-blue-400 shrink-0" />
+                      <span>
+                        {language === 'TH' ? 'ใบเสนอราคา' : 'Quotations'}
+                      </span>
+                    </span>
+                    <span className="font-mono tabular-nums text-[11px] font-bold text-[#1E60D5] dark:text-blue-400">
+                      {(vendor.quotations?.length || 0)} {language === 'TH' ? 'ฉบับ' : 'files'}
+                    </span>
+                  </button>
                 </div>
               </div>
             );
@@ -920,6 +950,30 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
           </div>
         </div>
       )}
+      {/* 6. Vendor Quotations Modal (Option A) */}
+      {quotationModalVendorId && (() => {
+        const activeVendor = vendors.find((v) => v.id === quotationModalVendorId);
+        if (!activeVendor) return null;
+        return (
+          <VendorQuotationsModal
+            vendor={activeVendor}
+            language={language}
+            isAdmin={isAdmin}
+            onClose={() => setQuotationModalVendorId(null)}
+            onOpenAdminPinModal={onOpenAdminPinModal}
+            onSaveQuotation={async (vendorId, quotation) => {
+              if (onSaveQuotation) {
+                await onSaveQuotation(vendorId, quotation);
+              }
+            }}
+            onDeleteQuotation={async (vendorId, quotationId) => {
+              if (onDeleteQuotation) {
+                await onDeleteQuotation(vendorId, quotationId);
+              }
+            }}
+          />
+        );
+      })()}
     </div>
   );
 };

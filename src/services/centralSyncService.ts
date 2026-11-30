@@ -5,6 +5,7 @@ import {
   PortalDataSyncResponse,
   UserProfile,
   VendorContact,
+  VendorQuotation,
   AffiliateCompany 
 } from '../types';
 
@@ -324,6 +325,74 @@ class CentralSyncService {
     } catch (err) {
       console.error('[CentralSyncService] Failed to reset vendors:', err);
       return false;
+    }
+  }
+
+  // 4.5.2 Vendor Quotations Central Persistence & File Upload
+  public async uploadQuotationFile(file: File): Promise<{ fileUrl: string; fileName: string; fileMimeType: string }> {
+    const dataBase64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Failed to read file'));
+      reader.readAsDataURL(file);
+    });
+
+    const res = await fetch('/api/quotations/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fileName: file.name,
+        mimeType: file.type,
+        dataBase64
+      })
+    });
+
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to upload quotation file');
+    }
+    return {
+      fileUrl: json.fileUrl,
+      fileName: json.fileName,
+      fileMimeType: json.fileMimeType
+    };
+  }
+
+  public async saveVendorQuotation(vendorId: string, quotation: VendorQuotation): Promise<VendorContact | null> {
+    try {
+      const res = await fetch(`/api/vendor-contacts/${encodeURIComponent(vendorId)}/quotations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(quotation)
+      });
+      if (res.ok) {
+        const json = await res.json();
+        await this.syncNow();
+        return json.vendor || null;
+      }
+      return null;
+    } catch (err) {
+      console.error('[CentralSyncService] Failed to save vendor quotation:', err);
+      return null;
+    }
+  }
+
+  public async deleteVendorQuotation(vendorId: string, quotationId: string): Promise<VendorContact | null> {
+    try {
+      const res = await fetch(`/api/vendor-contacts/${encodeURIComponent(vendorId)}/quotations/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: quotationId })
+      });
+      if (res.ok) {
+        const json = await res.json();
+        await this.syncNow();
+        return json.vendor || null;
+      }
+      return null;
+    } catch (err) {
+      console.error('[CentralSyncService] Failed to delete vendor quotation:', err);
+      return null;
     }
   }
 

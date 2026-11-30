@@ -216,6 +216,24 @@ export type VendorCategory =
   | 'facility' 
   | 'other';
 
+export type QuotationStatus = 'pending' | 'approved' | 'completed' | 'rejected';
+
+export interface VendorQuotation {
+  id: string;
+  quotationNo?: string;
+  title: string;
+  amount?: number;
+  issueDate: string;
+  validUntil?: string;
+  status: QuotationStatus;
+  fileUrl?: string;
+  fileName?: string;
+  fileMimeType?: string;
+  externalUrl?: string;
+  notes?: string;
+  updatedAt: string;
+}
+
 export interface VendorContact {
   id: string;
   name: string;
@@ -233,6 +251,7 @@ export interface VendorContact {
   notes?: string;
   isHotline24h?: boolean;
   updatedAt?: string;
+  quotations?: VendorQuotation[];
 }
 
 export interface AffiliateCompany {
@@ -254,9 +273,38 @@ export interface AffiliateCompany {
   updatedAt?: string;
 }
 
+export type AirConditionerStatus = 'completed' | 'scheduled' | 'upcoming';
+
+export interface AirConditionerAsset {
+  id: string;
+  floor: string;
+  floorEn: string;
+  company: string;
+  roomTh: string;
+  roomEn: string;
+  unitCount: number;
+  typeAndBtuTh: string;
+  typeAndBtuEn: string;
+  status: AirConditionerStatus;
+  statusLabelTh: string;
+  statusLabelEn: string;
+  serviceDateTh: string;
+  serviceDateEn: string;
+  quotationRef?: string;
+}
+
+export interface AirConditionerChecklistStep {
+  step: number;
+  titleTh: string;
+  titleEn: string;
+  descriptionTh: string;
+  descriptionEn: string;
+}
+
 export type NavTab = 
   | 'dashboard' 
   | 'affiliates' 
   | 'vendor-contact'
   | 'calendar' 
+  | 'air-conditioners'
   | 'announcements';

@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { EnterpriseApp, CorporateAnnouncement, ActivityLogItem, PortalDataSyncResponse, VendorContact, AffiliateCompany } from '../types';
+import { EnterpriseApp, CorporateAnnouncement, ActivityLogItem, PortalDataSyncResponse, VendorContact, VendorQuotation, AffiliateCompany } from '../types';
 import { ENTERPRISE_APPS, CORPORATE_ANNOUNCEMENTS } from '../data/portalData';
 import { INITIAL_VENDOR_CONTACTS } from '../data/vendorData';
 import { INITIAL_AFFILIATES } from '../data/affiliatesData';
@@ -517,10 +517,60 @@ class CentralStoreManager {
     if (idx === -1) {
       return this.addVendor(vendor);
     }
-    this.store.vendorContacts[idx] = { ...this.store.vendorContacts[idx], ...vendor };
+    const existing = this.store.vendorContacts[idx];
+    this.store.vendorContacts[idx] = {
+      ...existing,
+      ...vendor,
+      quotations: vendor.quotations !== undefined ? vendor.quotations : existing.quotations
+    };
     this.store.version += 1;
     this.persistStore();
     return this.store.vendorContacts[idx];
+  }
+
+  public saveVendorQuotation(vendorId: string, quotation: VendorQuotation): { vendor: VendorContact; quotation: VendorQuotation } | null {
+    const idx = this.store.vendorContacts.findIndex(v => v.id === vendorId);
+    if (idx === -1) return null;
+
+    const existingVendor = this.store.vendorContacts[idx];
+    const currentQuotations = Array.isArray(existingVendor.quotations) ? [...existingVendor.quotations] : [];
+    const qIdx = currentQuotations.findIndex(q => q.id === quotation.id);
+    if (qIdx >= 0) {
+      currentQuotations[qIdx] = quotation;
+    } else {
+      currentQuotations.unshift(quotation);
+    }
+
+    const updatedVendor: VendorContact = {
+      ...existingVendor,
+      quotations: currentQuotations,
+      updatedAt: new Date().toISOString().split('T')[0]
+    };
+    this.store.vendorContacts[idx] = updatedVendor;
+    this.store.version += 1;
+    this.persistStore();
+    return { vendor: updatedVendor, quotation };
+  }
+
+  public deleteVendorQuotation(vendorId: string, quotationId: string): { vendor: VendorContact; deletedFileUrl?: string } | null {
+    const idx = this.store.vendorContacts.findIndex(v => v.id === vendorId);
+    if (idx === -1) return null;
+
+    const existingVendor = this.store.vendorContacts[idx];
+    const currentQuotations = Array.isArray(existingVendor.quotations) ? [...existingVendor.quotations] : [];
+    const target = currentQuotations.find(q => q.id === quotationId);
+    if (!target) return null;
+
+    const updatedQuotations = currentQuotations.filter(q => q.id !== quotationId);
+    const updatedVendor: VendorContact = {
+      ...existingVendor,
+      quotations: updatedQuotations,
+      updatedAt: new Date().toISOString().split('T')[0]
+    };
+    this.store.vendorContacts[idx] = updatedVendor;
+    this.store.version += 1;
+    this.persistStore();
+    return { vendor: updatedVendor, deletedFileUrl: target.fileUrl };
   }
 
   public deleteVendor(vendorId: string): boolean {

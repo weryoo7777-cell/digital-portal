@@ -15,6 +15,7 @@ import {
   ClientMachineInfo, 
   RoomBooking,
   VendorContact,
+  VendorQuotation,
   CorporateAnnouncement,
   NavTab,
   ActivityLogItem,
@@ -45,6 +46,7 @@ import { VendorContactView } from './components/VendorContactView';
 import { AdminPinModal } from './components/AdminPinModal';
 import { DailyAnnouncementModal } from './components/DailyAnnouncementModal';
 import { AffiliatesView } from './components/AffiliatesView';
+import { AirConditionerView } from './components/AirConditionerView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
 import { 
@@ -762,6 +764,52 @@ export default function App() {
       localStorage.setItem('qs_vendor_contacts_persisted', 'true');
     } catch {}
     await centralSyncService.resetVendors();
+  };
+
+  const handleSaveVendorQuotation = async (vendorId: string, quotation: VendorQuotation) => {
+    console.log('[Qisheng Portal] Saving quotation:', quotation.quotationNo, 'for vendor:', vendorId);
+    setVendorContacts((prev) => {
+      const updated = prev.map((v) => {
+        if (v.id !== vendorId) return v;
+        const current = Array.isArray(v.quotations) ? [...v.quotations] : [];
+        const idx = current.findIndex((q) => q.id === quotation.id);
+        if (idx >= 0) {
+          current[idx] = quotation;
+        } else {
+          current.unshift(quotation);
+        }
+        return { ...v, quotations: current, updatedAt: new Date().toISOString().split('T')[0] };
+      });
+      try {
+        localStorage.setItem('qs_vendor_contacts_v1', JSON.stringify(updated));
+        localStorage.setItem('qs_vendor_contacts_persisted', 'true');
+      } catch {}
+      return updated;
+    });
+    const updatedVendorFromServer = await centralSyncService.saveVendorQuotation(vendorId, quotation);
+    if (updatedVendorFromServer) {
+      setVendorContacts((prev) => prev.map((v) => (v.id === vendorId ? updatedVendorFromServer : v)));
+    }
+  };
+
+  const handleDeleteVendorQuotation = async (vendorId: string, quotationId: string) => {
+    console.log('[Qisheng Portal] Deleting quotation:', quotationId, 'for vendor:', vendorId);
+    setVendorContacts((prev) => {
+      const updated = prev.map((v) => {
+        if (v.id !== vendorId) return v;
+        const current = Array.isArray(v.quotations) ? v.quotations : [];
+        return { ...v, quotations: current.filter((q) => q.id !== quotationId) };
+      });
+      try {
+        localStorage.setItem('qs_vendor_contacts_v1', JSON.stringify(updated));
+        localStorage.setItem('qs_vendor_contacts_persisted', 'true');
+      } catch {}
+      return updated;
+    });
+    const updatedVendorFromServer = await centralSyncService.deleteVendorQuotation(vendorId, quotationId);
+    if (updatedVendorFromServer) {
+      setVendorContacts((prev) => prev.map((v) => (v.id === vendorId ? updatedVendorFromServer : v)));
+    }
   };
 
   // Qisheng Group Affiliates with backend server persistence (data/affiliates.json) and central sync
@@ -1525,6 +1573,8 @@ export default function App() {
               onUpdateVendor={handleUpdateVendor}
               onDeleteVendor={handleDeleteVendor}
               onResetDefaultVendors={handleResetVendors}
+              onSaveQuotation={handleSaveVendorQuotation}
+              onDeleteQuotation={handleDeleteVendorQuotation}
               isAdmin={isAdmin}
               language={language}
               onOpenAdminPinModal={() => setAdminPinModalOpen(true)}
@@ -1539,6 +1589,11 @@ export default function App() {
               language={language}
               isAdmin={isAdmin}
             />
+          )}
+
+          {/* 6.5. AIR CONDITIONER ASSET VIEW */}
+          {currentTab === 'air-conditioners' && (
+            <AirConditionerView language={language} />
           )}
 
           {/* 7. MANAGE ANNOUNCEMENTS VIEW (Requirement #4.2: Admin Announcements Management) */}

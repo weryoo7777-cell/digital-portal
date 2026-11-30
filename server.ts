@@ -1,4 +1,5 @@
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { centralStore } from './src/server/centralStore';
@@ -290,6 +291,154 @@ app.post('/api/portal-data/reset-vendors', (req, res) => {
   const reset = centralStore.resetVendors();
   res.json({ success: true, vendors: reset });
 });
+
+// 8.2. Vendor Quotations Upload, File Serving & CRUD Endpoints (Saved in data/quotations/)
+const QUOTATIONS_DIR = path.resolve(process.cwd(), 'data', 'quotations');
+
+const ensureQuotationsDir = () => {
+  if (!fs.existsSync(QUOTATIONS_DIR)) {
+    fs.mkdirSync(QUOTATIONS_DIR, { recursive: true });
+  }
+};
+
+const ALLOWED_QUOTATION_MIME: Record<string, string> = {
+  'application/pdf': 'pdf',
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/webp': 'webp',
+};
+
+const ALLOWED_QUOTATION_EXT = new Set(['pdf', 'png', 'jpg', 'jpeg', 'webp']);
+
+app.post('/api/quotations/upload', (req, res) => {
+  try {
+    const { fileName, mimeType, dataBase64 } = req.body || {};
+    if (!dataBase64 || typeof dataBase64 !== 'string') {
+      return res.status(400).json({ error: 'File content is required' });
+    }
+
+    const rawBase64 = dataBase64.includes(',') ? dataBase64.split(',').pop() || '' : dataBase64;
+    const buffer = Buffer.from(rawBase64, 'base64');
+    if (buffer.length === 0) {
+      return res.status(400).json({ error: 'Uploaded file is empty' });
+    }
+    if (buffer.length > 15 * 1024 * 1024) {
+      return res.status(413).json({ error: 'File exceeds 15MB limit' });
+    }
+
+    const cleanOriginalName = path.basename(String(fileName || 'quotation.pdf'));
+    const rawExt = path.extname(cleanOriginalName).replace('.', '').toLowerCase();
+    const mappedExt = ALLOWED_QUOTATION_MIME[String(mimeType || '').toLowerCase()];
+    const ext = ALLOWED_QUOTATION_EXT.has(rawExt) ? rawExt : mappedExt;
+
+    if (!ext) {
+      return res.status(400).json({ error: 'Only PDF, PNG, JPG, and WEBP files are supported' });
+    }
+
+    ensureQuotationsDir();
+    const storedName = `quo-${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
+    const targetPath = path.resolve(QUOTATIONS_DIR, storedName);
+    fs.writeFileSync(targetPath, buffer);
+
+    res.json({
+      success: true,
+      fileUrl: `/api/quotations/files/${storedName}`,
+      fileName: cleanOriginalName,
+      fileMimeType: mimeType || (ext === 'pdf' ? 'application/pdf' : `image/${ext === 'jpg' ? 'jpeg' : ext}`),
+    });
+  } catch (err) {
+    console.error('[QuotationUpload] Error saving quotation file:', err);
+    res.status(500).json({ error: 'Failed to save uploaded quotation file' });
+  }
+});
+
+app.get('/api/quotations/files/:filename', (req, res) => {
+  const safeName = path.basename(req.params.filename || '');
+  if (!safeName || !/^[a-zA-Z0-9._-]+$/.test(safeName)) {
+    return res.status(400).json({ error: 'Invalid filename' });
+  }
+  const filePath = path.resolve(QUOTATIONS_DIR, safeName);
+  if (!filePath.startsWith(QUOTATIONS_DIR) || !fs.existsSync(filePath)) {
+    return res.status(404).json({ error: 'Quotation file not found' });
+  }
+
+  const ext = path.extname(safeName).replace('.', '').toLowerCase();
+  const contentType =
+    ext === 'pdf'
+      ? 'application/pdf'
+      : ext === 'png'
+      ? 'image/png'
+      : ext === 'webp'
+      ? 'image/webp'
+      : 'image/jpeg';
+
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+  res.sendFile(filePath);
+});
+
+app.post('/api/vendor-contacts/:vendorId/quotations', (req, res) => {
+  const vendorId = req.params.vendorId;
+  const quotation = req.body;
+  if (!vendorId || !quotation || (!quotation.quotationNo && !quotation.title && !quotation.fileUrl && !quotation.externalUrl)) {
+    return res.status(400).json({ error: 'Vendor ID and quotation file, link, or details are required' });
+  }
+
+  const fallbackTitle = quotation.fileName
+    ? String(quotation.fileName).replace(/\.[^/.]+$/, '')
+    : quotation.quotationNo || quotation.externalUrl || 'ใบเสนอราคา';
+
+  const payload = {
+    ...quotation,
+    id: quotation.id || `quo-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    quotationNo: quotation.quotationNo ? String(quotation.quotationNo).trim() : '',
+    title: (quotation.title && String(quotation.title).trim()) || fallbackTitle,
+    status: quotation.status || 'pending',
+    issueDate: quotation.issueDate || new Date().toISOString().split('T')[0],
+    updatedAt: new Date().toISOString().split('T')[0],
+  };
+
+  const result = centralStore.saveVendorQuotation(vendorId, payload);
+  if (!result) {
+    return res.status(404).json({ error: 'Vendor not found' });
+  }
+  res.json({ success: true, vendor: result.vendor, quotation: result.quotation });
+});
+
+const handleDeleteVendorQuotation = (req: express.Request, res: express.Response) => {
+  const vendorId = req.params.vendorId;
+  const quotationId = req.params.quotationId || req.body?.id || req.body?.quotationId;
+  if (!vendorId || !quotationId) {
+    return res.status(400).json({ error: 'Vendor ID and Quotation ID are required' });
+  }
+
+  const result = centralStore.deleteVendorQuotation(vendorId, quotationId);
+  if (!result) {
+    return res.status(404).json({ error: 'Vendor or quotation not found' });
+  }
+
+  // Clean up local uploaded file if no other quotation references it
+  if (result.deletedFileUrl && result.deletedFileUrl.startsWith('/api/quotations/files/')) {
+    const fileName = path.basename(result.deletedFileUrl);
+    if (/^[a-zA-Z0-9._-]+$/.test(fileName)) {
+      const stillReferenced = centralStore.getVendorContacts().some((v) =>
+        (v.quotations || []).some((q) => q.fileUrl === result.deletedFileUrl)
+      );
+      if (!stillReferenced) {
+        const targetPath = path.resolve(QUOTATIONS_DIR, fileName);
+        if (targetPath.startsWith(QUOTATIONS_DIR) && fs.existsSync(targetPath)) {
+          try { fs.unlinkSync(targetPath); } catch {}
+        }
+      }
+    }
+  }
+
+  res.json({ success: true, vendor: result.vendor, id: quotationId });
+};
+
+app.post('/api/vendor-contacts/:vendorId/quotations/delete', handleDeleteVendorQuotation);
+app.delete('/api/vendor-contacts/:vendorId/quotations/:quotationId', handleDeleteVendorQuotation);
 
 // 8.5. Qisheng Group Affiliates Endpoints (Persisted in data/affiliates.json)
 app.get('/api/affiliates', (req, res) => {

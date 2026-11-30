@@ -4,6 +4,7 @@ import { NavTab } from '../types';
 import {
   PRIMARY_NAV_ITEMS,
   CALENDAR_NAV_ITEM,
+  AIR_CONDITIONER_NAV_ITEM,
   ADMIN_NAV_ITEMS
 } from '../config/navigationConfig';
 
@@ -30,9 +31,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
   isAdmin = false
 }) => {
-  // Primary & Calendar Navigation come directly from global hardcoded config
+  // Primary, Calendar & Air Conditioner Navigation come directly from global hardcoded config
   const primaryNavItems = PRIMARY_NAV_ITEMS;
   const calendarNavItem = CALENDAR_NAV_ITEM;
+  const airConditionerNavItem = AIR_CONDITIONER_NAV_ITEM;
 
   return (
     <>
@@ -91,7 +93,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             );
           })}
 
-          {/* Calendar Navigation Section */}
+          {/* Calendar & Facility Navigation Section */}
           <div className="pt-4 pb-1 px-3 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
             {language === 'TH' ? 'ปฏิทินองค์กร' : 'Organization Calendar'}
           </div>
@@ -118,6 +120,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <Icon className={`w-4 h-4 ${isActive ? 'text-[#1E60D5] dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'}`} />
                   <span className="truncate">
                     {language === 'TH' ? calendarNavItem.labelTh : calendarNavItem.labelEn}
+                  </span>
+                </div>
+              </button>
+            );
+          })()}
+          {(() => {
+            const Icon = airConditionerNavItem.icon;
+            const isActive = currentTab === airConditionerNavItem.id;
+            return (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onSelectTab(airConditionerNavItem.id);
+                  onCloseMobile();
+                }}
+                className={`
+                  w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition-all text-left cursor-pointer
+                  ${isActive 
+                    ? 'bg-blue-50 dark:bg-blue-950/60 text-[#1E60D5] dark:text-blue-300 font-bold border-l-4 border-[#1E60D5] dark:border-blue-400 shadow-xs' 
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/60 font-medium'}
+                `}
+              >
+                <div className="flex items-center gap-3">
+                  <Icon className={`w-4 h-4 ${isActive ? 'text-[#1E60D5] dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'}`} />
+                  <span className="truncate">
+                    {language === 'TH' ? airConditionerNavItem.labelTh : airConditionerNavItem.labelEn}
                   </span>
                 </div>
               </button>

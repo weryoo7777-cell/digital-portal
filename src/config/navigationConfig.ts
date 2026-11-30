@@ -3,6 +3,7 @@ import {
   Building2,
   BookUser,
   Calendar,
+  AirVent,
   Bell,
   Grid,
   Calculator,
@@ -60,6 +61,13 @@ export const CALENDAR_NAV_ITEM: NavItemConfig = {
   icon: Calendar
 };
 
+export const AIR_CONDITIONER_NAV_ITEM: NavItemConfig = {
+  id: 'air-conditioners',
+  labelTh: 'แอร์องค์กร',
+  labelEn: 'Corporate Air Conditioners',
+  icon: AirVent
+};
+
 export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
   {
     id: 'announcements',
@@ -75,6 +83,7 @@ export const VALID_NAV_TABS: NavTab[] = [
   'affiliates',
   'vendor-contact',
   'calendar',
+  'air-conditioners',
   'announcements'
 ];
 
@@ -96,6 +105,8 @@ export const getNavTabTitle = (tab: NavTab, language: 'TH' | 'EN'): string => {
       return language === 'TH' ? 'จัดการผู้ให้บริการ (Vendor Contact)' : 'Vendor Contacts';
     case 'calendar':
       return language === 'TH' ? 'ปฏิทินองค์กร' : 'Organization Calendar';
+    case 'air-conditioners':
+      return language === 'TH' ? 'แอร์องค์กร' : 'Corporate Air Conditioners';
     case 'announcements':
       return language === 'TH' ? 'จัดการประกาศข่าวสาร (Announcements)' : 'Manage Announcements';
     default:

@@ -1,12 +1,12 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { EnterpriseApp, CorporateAnnouncement, ActivityLogItem, PortalDataSyncResponse, VendorContact, VendorQuotation, AffiliateCompany, AirConditionerAsset } from '../types';
-import { ENTERPRISE_APPS, CORPORATE_ANNOUNCEMENTS } from '../data/portalData';
-import { INITIAL_VENDOR_CONTACTS } from '../data/vendorData';
-import { INITIAL_AFFILIATES } from '../data/affiliatesData';
-import { AIR_CONDITIONER_ASSETS } from '../data/airConditionerData';
-import { resolveAppIcon } from '../utils/iconResolver';
+import type { EnterpriseApp, CorporateAnnouncement, ActivityLogItem, PortalDataSyncResponse, VendorContact, VendorQuotation, AffiliateCompany, AirConditionerAsset } from '../types/index.ts';
+import { ENTERPRISE_APPS, CORPORATE_ANNOUNCEMENTS } from '../data/portalData.ts';
+import { INITIAL_VENDOR_CONTACTS } from '../data/vendorData.ts';
+import { INITIAL_AFFILIATES } from '../data/affiliatesData.ts';
+import { AIR_CONDITIONER_ASSETS } from '../data/airConditionerData.ts';
+import { resolveAppIcon } from '../utils/iconResolver.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

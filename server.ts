@@ -2,13 +2,13 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { centralStore } from './src/server/centralStore';
+import { centralStore } from './src/server/centralStore.ts';
 import {
   saveQuotationBase64,
   handleQuotationChunkUpload,
   resolveQuotationFileForServing,
   cleanupQuotationFileIfUnreferenced
-} from './src/server/quotationUploadHelper';
+} from './src/server/quotationUploadHelper.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

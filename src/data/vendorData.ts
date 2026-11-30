@@ -1,4 +1,4 @@
-import { VendorContact } from '../types';
+import type { VendorContact } from '../types/index.ts';
 
 export const INITIAL_VENDOR_CONTACTS: VendorContact[] = [
   {

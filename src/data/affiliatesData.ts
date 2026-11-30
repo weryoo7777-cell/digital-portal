@@ -1,4 +1,4 @@
-import { AffiliateCompany } from '../types';
+import type { AffiliateCompany } from '../types/index.ts';
 
 /**
  * Global Qisheng Group Affiliates Directory

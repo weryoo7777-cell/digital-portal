@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { centralStore } from './centralStore';
+import { centralStore } from './centralStore.ts';
 
 export const QUOTATIONS_DIR = path.resolve(process.cwd(), 'data', 'quotations');
 

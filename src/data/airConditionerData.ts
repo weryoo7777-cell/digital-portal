@@ -1,4 +1,4 @@
-import { AirConditionerAsset, AirConditionerChecklistStep } from '../types';
+import type { AirConditionerAsset, AirConditionerChecklistStep } from '../types/index.ts';
 
 export const AIR_CONDITIONER_PDF_PATH = '/assets/aistudio/________________Air_Conditioner_Asset________a569f7cf.pdf';
 

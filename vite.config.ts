@@ -5,13 +5,13 @@ import os from 'os';
 import http from 'http';
 import fs from 'fs';
 import {defineConfig, Plugin} from 'vite';
-import { centralStore } from './src/server/centralStore';
+import { centralStore } from './src/server/centralStore.ts';
 import {
   saveQuotationBase64,
   handleQuotationChunkUpload,
   resolveQuotationFileForServing,
   cleanupQuotationFileIfUnreferenced
-} from './src/server/quotationUploadHelper';
+} from './src/server/quotationUploadHelper.ts';
 
 function parseBody(req: http.IncomingMessage): Promise<any> {
   if ((req as any).body && typeof (req as any).body === 'object') {
@@ -49,17 +49,14 @@ function parseBody(req: http.IncomingMessage): Promise<any> {
   });
 }
 
-function corporateApiPlugin(): Plugin {
-  return {
-    name: 'corporate-api-plugin',
-    configureServer(server) {
-      if (server.config.server.middlewareMode) {
-        return;
-      }
-      server.middlewares.use(async (req, res, next) => {
-        if (!req.url?.startsWith('/api/')) {
-          return next();
-        }
+const corporateApiMiddleware = async (
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  next: () => void
+) => {
+  if (!req.url?.startsWith('/api/')) {
+    return next();
+  }
 
         const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
         res.setHeader('Content-Type', 'application/json');
@@ -451,7 +448,19 @@ function corporateApiPlugin(): Plugin {
 
         res.statusCode = 404;
         return res.end(JSON.stringify({ error: 'Endpoint not found' }));
-      });
+};
+
+function corporateApiPlugin(): Plugin {
+  return {
+    name: 'corporate-api-plugin',
+    configureServer(server) {
+      if (server.config.server.middlewareMode) {
+        return;
+      }
+      server.middlewares.use(corporateApiMiddleware);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(corporateApiMiddleware);
     }
   };
 }

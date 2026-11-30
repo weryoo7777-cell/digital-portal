@@ -355,6 +355,20 @@ class CentralSyncService {
 
     const CHUNK_CHAR_SIZE = 240 * 1024; // ~240 KB per request to avoid reverse-proxy 413 body limits
 
+    const fallbackToDataUrl = (status: number) => {
+      const MAX_STATIC_FALLBACK_BYTES = 3.5 * 1024 * 1024;
+      if (file.size > MAX_STATIC_FALLBACK_BYTES) {
+        throw new Error(
+          `ไม่พบ API อัปโหลดบนเซิร์ฟเวอร์ (HTTP ${status}) — โหมดจัดเก็บบนเบราว์เซอร์รองรับไฟล์ขนาดไม่เกิน 3.5 MB`
+        );
+      }
+      return {
+        fileUrl: dataUrl,
+        fileName: file.name,
+        fileMimeType: inferredMime
+      };
+    };
+
     const parseResponse = async (res: Response) => {
       const text = await res.text().catch(() => '');
       let json: any = {};
@@ -386,6 +400,9 @@ class CentralSyncService {
           excludeQuotationId: options?.excludeQuotationId
         })
       });
+      if (res.status === 404 || res.status === 405) {
+        return fallbackToDataUrl(res.status);
+      }
       const json = await parseResponse(res);
       return {
         fileUrl: json.fileUrl,
@@ -417,6 +434,9 @@ class CentralSyncService {
           excludeQuotationId: options?.excludeQuotationId
         })
       });
+      if (chunkIndex === 0 && (res.status === 404 || res.status === 405)) {
+        return fallbackToDataUrl(res.status);
+      }
       finalJson = await parseResponse(res);
     }
 
@@ -445,6 +465,10 @@ class CentralSyncService {
       json = {};
     }
     if (!res.ok) {
+      if ((res.status === 404 && !json.error) || res.status === 405) {
+        console.warn('[CentralSyncService] Quotation API unavailable (HTTP', res.status, '), persisting locally');
+        return null;
+      }
       throw new Error(json.error || `Failed to save vendor quotation (HTTP ${res.status})`);
     }
     await this.syncNow();

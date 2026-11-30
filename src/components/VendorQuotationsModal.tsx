@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   FileText,
   Plus,
@@ -50,6 +50,43 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
     const list = Array.isArray(vendor.quotations) ? [...vendor.quotations] : [];
     return list.sort((a, b) => (b.issueDate || '').localeCompare(a.issueDate || ''));
   }, [vendor.quotations]);
+
+  const [blobUrlMap, setBlobUrlMap] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    const createdUrls: string[] = [];
+    const nextMap: Record<string, string> = {};
+
+    for (const q of quotations) {
+      if (q.fileUrl && q.fileUrl.startsWith('data:')) {
+        try {
+          const commaIndex = q.fileUrl.indexOf(',');
+          if (commaIndex > 0) {
+            const header = q.fileUrl.slice(0, commaIndex);
+            const base64Data = q.fileUrl.slice(commaIndex + 1);
+            const mimeMatch = header.match(/data:([^;]+)/);
+            const mime = mimeMatch ? mimeMatch[1] : q.fileMimeType || 'application/octet-stream';
+            const binary = atob(base64Data);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) {
+              bytes[i] = binary.charCodeAt(i);
+            }
+            const blob = new Blob([bytes], { type: mime });
+            const objUrl = URL.createObjectURL(blob);
+            nextMap[q.id] = objUrl;
+            createdUrls.push(objUrl);
+          }
+        } catch {
+          // Keep original URL if decoding fails
+        }
+      }
+    }
+
+    setBlobUrlMap(nextMap);
+    return () => {
+      createdUrls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [quotations]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -430,7 +467,10 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
   };
 
   const isPdfFile = (q: VendorQuotation) =>
-    q.fileMimeType?.includes('pdf') || (q.fileUrl || '').toLowerCase().endsWith('.pdf');
+    q.fileMimeType?.includes('pdf') ||
+    (q.fileName || '').toLowerCase().endsWith('.pdf') ||
+    (q.fileUrl || '').toLowerCase().endsWith('.pdf') ||
+    (q.fileUrl || '').toLowerCase().startsWith('data:application/pdf');
 
   return (
     <div
@@ -861,6 +901,7 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
                     const formattedAmount = formatAmount(q.amount);
                     const isPreviewOpen = previewQuotationId === q.id;
                     const isConfirmingDelete = confirmDeleteId === q.id;
+                    const resolvedFileUrl = (q.fileUrl && blobUrlMap[q.id]) || q.fileUrl;
 
                     return (
                       <div
@@ -988,9 +1029,9 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
                         )}
 
                         {/* Attachment Actions */}
-                        {(q.fileUrl || q.externalUrl) && (
+                        {(resolvedFileUrl || q.externalUrl) && (
                           <div className="flex flex-wrap items-center gap-2 pt-1">
-                            {q.fileUrl && (
+                            {resolvedFileUrl && (
                               <>
                                 <button
                                   type="button"
@@ -1013,7 +1054,7 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
                                 </button>
 
                                 <a
-                                  href={q.fileUrl}
+                                  href={resolvedFileUrl}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/70 text-[#1E60D5] dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-950 text-xs font-semibold transition-colors"
@@ -1026,7 +1067,7 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
                                 </a>
 
                                 <a
-                                  href={q.fileUrl}
+                                  href={resolvedFileUrl}
                                   download={q.fileName || `${q.quotationNo || q.title}.pdf`}
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 transition-colors"
                                   title={language === 'TH' ? 'ดาวน์โหลดไฟล์' : 'Download File'}
@@ -1055,18 +1096,18 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
                         )}
 
                         {/* Inline File Preview */}
-                        {isPreviewOpen && q.fileUrl && (
+                        {isPreviewOpen && resolvedFileUrl && (
                           <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 mt-2">
                             {isPdfFile(q) ? (
                               <iframe
-                                src={q.fileUrl}
+                                src={resolvedFileUrl}
                                 title={q.fileName || q.title}
                                 className="w-full h-[420px] border-0"
                               />
                             ) : (
                               <div className="p-3 flex justify-center bg-slate-100 dark:bg-slate-950">
                                 <img
-                                  src={q.fileUrl}
+                                  src={resolvedFileUrl}
                                   alt={q.fileName || q.title}
                                   className="max-h-[420px] object-contain rounded-lg"
                                 />

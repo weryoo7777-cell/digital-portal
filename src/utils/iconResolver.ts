@@ -1,4 +1,4 @@
-import { EnterpriseApp } from '../types';
+import type { EnterpriseApp } from '../types/index.ts';
 
 export interface ResolvedAppIcon {
   iconName: string;

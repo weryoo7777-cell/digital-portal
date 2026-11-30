@@ -1,5 +1,5 @@
-import { EnterpriseApp, UserProfile, SystemServiceHealth, CorporateAnnouncement, HelpdeskTicket, RoomBooking } from '../types';
-import { EXTERNAL_PORTALS } from './externalPortalsData';
+import type { EnterpriseApp, UserProfile, SystemServiceHealth, CorporateAnnouncement, HelpdeskTicket, RoomBooking } from '../types/index.ts';
+import { EXTERNAL_PORTALS } from './externalPortalsData.ts';
 
 export const QISHENG_LOGO = '/src/assets/images/qisheng_logo_emblem_1790322484489.jpg';
 export const SOMCHAI_AVATAR = '/src/assets/images/avatar_somchai_user_1790322510012.jpg';

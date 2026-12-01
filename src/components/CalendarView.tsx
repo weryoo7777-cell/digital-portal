@@ -679,8 +679,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         <div
           key={`blank-${month.monthNumber}-${i}`}
           className={`${
-            isCompact ? 'h-6 text-[10px]' : 'h-16 sm:h-20 p-1.5'
-          } border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40`}
+            isCompact ? 'h-6 print:h-5 text-[10px]' : 'h-16 sm:h-20 p-1.5'
+          } border border-slate-100 dark:border-slate-800 print:border-slate-100 bg-slate-50/50 dark:bg-slate-900/40 print:bg-slate-50/60`}
         />
       );
     }
@@ -743,25 +743,25 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             relative border transition-all flex flex-col justify-between
             ${
               isCompact
-                ? 'h-7 text-[11px] items-center justify-center font-mono'
+                ? 'h-7 print:h-5 text-[11px] print:text-[10px] items-center justify-center font-mono'
                 : 'min-h-[70px] sm:min-h-[85px] p-2'
             }
             ${
               companyHoliday
                 ? isPinned
-                  ? 'bg-rose-50/90 dark:bg-rose-950/60 border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200 font-bold ring-1 ring-rose-400 dark:ring-rose-700'
-                  : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900/60 text-rose-800 dark:text-rose-300 font-bold'
+                  ? 'bg-rose-50/90 dark:bg-rose-950/60 print:bg-rose-50 border-rose-300 dark:border-rose-800 print:border-rose-300 text-rose-900 dark:text-rose-200 print:text-rose-900 font-bold ring-1 ring-rose-400 dark:ring-rose-700'
+                  : 'bg-rose-50 dark:bg-rose-950/40 print:bg-rose-50 border-rose-200 dark:border-rose-900/60 print:border-rose-200 text-rose-800 dark:text-rose-300 print:text-rose-800 font-bold'
                 : thaiHoliday
-                ? 'bg-violet-50/90 dark:bg-violet-950/40 border-violet-200 dark:border-violet-800/70 text-violet-900 dark:text-violet-200 font-semibold'
+                ? 'bg-violet-50/90 dark:bg-violet-950/40 print:bg-violet-50 border-violet-200 dark:border-violet-800/70 print:border-violet-200 text-violet-900 dark:text-violet-200 print:text-violet-900 font-semibold'
                 : hasAcBooking
                 ? isAcDueSoon
-                  ? 'bg-amber-50/80 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 font-bold ring-1 ring-amber-400 dark:ring-amber-600'
-                  : 'bg-cyan-50/80 dark:bg-cyan-950/40 border-cyan-300 dark:border-cyan-800 text-cyan-900 dark:text-cyan-200 font-semibold'
+                  ? 'bg-amber-50/80 dark:bg-amber-950/40 print:bg-amber-50 border-amber-300 dark:border-amber-700 print:border-amber-300 text-amber-900 dark:text-amber-200 print:text-amber-900 font-bold ring-1 ring-amber-400 dark:ring-amber-600'
+                  : 'bg-cyan-50/80 dark:bg-cyan-950/40 print:bg-cyan-50 border-cyan-300 dark:border-cyan-800 print:border-cyan-300 text-cyan-900 dark:text-cyan-200 print:text-cyan-900 font-semibold'
                 : isToday
-                ? 'bg-blue-50/90 dark:bg-blue-950/50 border-[#1E60D5] dark:border-blue-500 text-[#1E60D5] dark:text-blue-300 font-bold ring-2 ring-blue-300 dark:ring-blue-700'
+                ? 'bg-blue-50/90 dark:bg-blue-950/50 print:bg-blue-50 border-[#1E60D5] dark:border-blue-500 print:border-[#1E60D5] text-[#1E60D5] dark:text-blue-300 print:text-[#1E60D5] font-bold ring-2 ring-blue-300 dark:ring-blue-700'
                 : isWeekend
-                ? 'bg-amber-50/40 dark:bg-amber-950/20 border-amber-100 dark:border-amber-900/40 text-amber-800 dark:text-amber-300'
-                : 'bg-white dark:bg-slate-900 border-slate-100 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                ? 'bg-amber-50/40 dark:bg-amber-950/20 print:bg-amber-50/50 border-amber-100 dark:border-amber-900/40 print:border-amber-200 text-amber-800 dark:text-amber-300 print:text-amber-800'
+                : 'bg-white dark:bg-slate-900 print:bg-white border-slate-100 dark:border-slate-800 print:border-slate-200 text-slate-800 dark:text-slate-200 print:text-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
             }
           `}
         >
@@ -769,10 +769,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <span
               className={`
               ${isCompact ? '' : 'text-sm font-semibold'}
-              ${companyHoliday ? 'text-rose-700 dark:text-rose-300 font-extrabold' : ''}
-              ${thaiHoliday ? 'text-violet-700 dark:text-violet-300 font-extrabold' : ''}
-              ${!companyHoliday && !thaiHoliday && hasAcBooking ? 'text-cyan-800 dark:text-cyan-200 font-extrabold' : ''}
-              ${isToday ? 'px-1.5 py-0.2 rounded bg-[#1E60D5] dark:bg-blue-600 text-white text-xs font-bold' : ''}
+              ${companyHoliday ? 'text-rose-700 dark:text-rose-300 print:text-rose-700 font-extrabold' : ''}
+              ${thaiHoliday ? 'text-violet-700 dark:text-violet-300 print:text-violet-700 font-extrabold' : ''}
+              ${!companyHoliday && !thaiHoliday && hasAcBooking ? 'text-cyan-800 dark:text-cyan-200 print:text-cyan-800 font-extrabold' : ''}
+              ${isToday ? 'px-1.5 py-0.2 rounded bg-[#1E60D5] dark:bg-blue-600 text-white text-xs print:text-[10px] font-bold' : ''}
             `}
             >
               {day}
@@ -852,9 +852,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in max-w-7xl mx-auto pb-12">
+    <div className="space-y-6 print:space-y-0 animate-in fade-in max-w-7xl print:max-w-none mx-auto pb-12 print:pb-0">
       {/* 1. Official Document Header Card */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-xs relative overflow-hidden">
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-xs relative overflow-hidden print:hidden">
         <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-blue-600 via-[#1E60D5] to-indigo-600"></div>
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -932,7 +932,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       </div>
 
       {/* 2. Controls & View Switcher Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-3.5 rounded-2xl shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-3.5 rounded-2xl shadow-xs print:hidden">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -1080,7 +1080,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             type="button"
             onClick={() => window.print()}
             className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 transition-all shadow-2xs cursor-pointer"
-            title="พิมพ์ปฏิทิน (Print Calendar)"
+            title={
+              language === 'TH'
+                ? 'พิมพ์ปฏิทินรายปี 12 เดือน (แนวนอน)'
+                : 'Print 12-Month Yearly Calendar (Landscape)'
+            }
           >
             <Printer className="w-4 h-4" />
           </button>
@@ -1089,7 +1093,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
       {/* Notices */}
       {uploadSuccessNotice && (
-        <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-semibold flex items-center justify-between animate-in fade-in">
+        <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-semibold flex items-center justify-between animate-in fade-in print:hidden">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{uploadSuccessNotice}</span>
@@ -1105,7 +1109,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       )}
 
       {uploadErrorNotice && (
-        <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-xs font-semibold flex items-center justify-between animate-in fade-in">
+        <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-xs font-semibold flex items-center justify-between animate-in fade-in print:hidden">
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
             <span>{uploadErrorNotice}</span>
@@ -1123,7 +1127,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       {/* 3. Add / Edit Company Holiday Modal (Admin) */}
       {holidayModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in print:hidden"
           onClick={() => setHolidayModalOpen(false)}
         >
           <div
@@ -1332,7 +1336,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
       {/* 4. Scanner & Holiday Pinning Modal */}
       {scannerModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in print:hidden">
           <div className="relative w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 shadow-2xl overflow-hidden">
             <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-800/60">
               <div className="flex items-center gap-3">
@@ -1542,7 +1546,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
       {/* 5. Month Picker Pop-up Modal */}
       {monthPickerOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in print:hidden">
           <div className="relative w-full max-w-xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 text-slate-800 dark:text-slate-100 shadow-2xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
               <div>
@@ -1678,7 +1682,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
       {/* 6. VIEW A: MONTHLY FOCUS VIEW */}
       {viewMode === 'monthly' && (
-        <div className="space-y-6">
+        <div className="space-y-6 print:hidden">
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-xs">
             <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-900/60">
               <div className="flex items-center gap-3">
@@ -2044,26 +2048,26 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
       )}
 
-      {/* 7. VIEW B: 12-MONTH FULL OVERVIEW */}
-      {viewMode === 'yearly' && (
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+      {/* 7. VIEW B: 12-MONTH FULL OVERVIEW (Also serves as dedicated Landscape 12-Month Print Sheet) */}
+      <div className={viewMode === 'yearly' ? 'block' : 'hidden print:block'}>
+        <div className="rounded-2xl bg-white dark:bg-slate-900 print:bg-white border border-slate-200/90 dark:border-slate-800 print:border-0 p-5 sm:p-6 print:p-0 shadow-xs print:shadow-none space-y-6 print:space-y-2.5">
+          <div className="flex items-center justify-between pb-3 print:pb-1.5 border-b border-slate-100 dark:border-slate-800 print:border-slate-200">
             <div>
-              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+              <h2 className="text-base sm:text-lg print:text-base font-bold text-slate-900 dark:text-white print:text-slate-900">
                 {language === 'TH'
                   ? `ปฏิทิน 12 เดือนประจำปี ${selectedYear} (Annual Overview Sheet)`
                   : `Annual 12-Month Calendar ${selectedYear}`}
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400 print:hidden">
                 {language === 'TH' ? 'คลิกที่เดือนใดก็ได้เพื่อเปิดดูแบบละเอียด' : 'Click on any month to view detailed breakdown'}
               </p>
             </div>
-            <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+            <div className="text-xs print:text-[11px] text-slate-500 dark:text-slate-400 print:text-slate-600 font-mono">
               12 Months &bull; {yearCompanyHolidays.length} Company &bull; {nonOverlappingThaiHolidays.length} Thai
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-4 print:gap-2">
             {activeYearMonths.map((month) => {
               const isSelected = selectedMonthIndex === month.monthIndex;
               const isCurrent = selectedYear === currentYear && currentMonthIndex === month.monthIndex;
@@ -2075,37 +2079,37 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     setViewMode('monthly');
                   }}
                   className={`
-                    rounded-xl border p-2.5 transition-all cursor-pointer bg-white dark:bg-slate-800/90 hover:shadow-md
+                    rounded-xl border p-2.5 print:p-1.5 transition-all cursor-pointer bg-white dark:bg-slate-800/90 print:bg-white hover:shadow-md print:shadow-none print:break-inside-avoid
                     ${
                       isSelected
-                        ? 'border-[#1E60D5] dark:border-blue-500 ring-2 ring-blue-200 dark:ring-blue-800'
-                        : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                        ? 'border-[#1E60D5] dark:border-blue-500 ring-2 ring-blue-200 dark:ring-blue-800 print:ring-0 print:border-slate-200'
+                        : 'border-slate-200 dark:border-slate-700 print:border-slate-200 hover:border-slate-300 dark:hover:border-slate-600'
                     }
                   `}
                 >
-                  <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-100 dark:border-slate-700">
+                  <div className="flex items-center justify-between mb-2 print:mb-1 pb-1.5 print:pb-1 border-b border-slate-100 dark:border-slate-700 print:border-slate-200">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-slate-900 dark:text-white">
+                      <span className="text-xs print:text-[11px] font-bold text-slate-900 dark:text-white print:text-slate-900">
                         {month.monthNumber}.{month.nameEn}
                       </span>
-                      <span className="text-[11px] text-slate-400 dark:text-slate-500">/{month.shortTh}</span>
+                      <span className="text-[11px] print:text-[10px] text-slate-400 dark:text-slate-500 print:text-slate-500">/{month.shortTh}</span>
                     </div>
 
                     {isCurrent && (
-                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-blue-50 dark:bg-blue-950/60 text-[#1E60D5] dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
+                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-blue-50 dark:bg-blue-950/60 print:bg-blue-50 text-[#1E60D5] dark:text-blue-300 print:text-[#1E60D5] border border-blue-200 dark:border-blue-800/60 print:border-blue-200">
                         Current
                       </span>
                     )}
                   </div>
 
-                  <div className="grid grid-cols-7 gap-0.5 text-center text-[9px] font-bold mb-1">
-                    <span className="py-0.5 rounded-xs bg-amber-100 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300">Sun</span>
-                    <span className="py-0.5 rounded-xs bg-blue-50 dark:bg-blue-950/40 text-[#1E60D5] dark:text-blue-300">Mon</span>
-                    <span className="py-0.5 rounded-xs bg-blue-50 dark:bg-blue-950/40 text-[#1E60D5] dark:text-blue-300">Tue</span>
-                    <span className="py-0.5 rounded-xs bg-blue-50 dark:bg-blue-950/40 text-[#1E60D5] dark:text-blue-300">Wed</span>
-                    <span className="py-0.5 rounded-xs bg-blue-50 dark:bg-blue-950/40 text-[#1E60D5] dark:text-blue-300">Thu</span>
-                    <span className="py-0.5 rounded-xs bg-blue-50 dark:bg-blue-950/40 text-[#1E60D5] dark:text-blue-300">Fri</span>
-                    <span className="py-0.5 rounded-xs bg-amber-100 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300">Sat</span>
+                  <div className="grid grid-cols-7 gap-0.5 text-center text-[9px] print:text-[8px] font-bold mb-1 print:mb-0.5">
+                    <span className="py-0.5 rounded-xs bg-amber-100 dark:bg-amber-950/40 print:bg-amber-100 text-amber-900 dark:text-amber-300 print:text-amber-900">Sun</span>
+                    <span className="py-0.5 rounded-xs bg-blue-50 dark:bg-blue-950/40 print:bg-blue-50 text-[#1E60D5] dark:text-blue-300 print:text-[#1E60D5]">Mon</span>
+                    <span className="py-0.5 rounded-xs bg-blue-50 dark:bg-blue-950/40 print:bg-blue-50 text-[#1E60D5] dark:text-blue-300 print:text-[#1E60D5]">Tue</span>
+                    <span className="py-0.5 rounded-xs bg-blue-50 dark:bg-blue-950/40 print:bg-blue-50 text-[#1E60D5] dark:text-blue-300 print:text-[#1E60D5]">Wed</span>
+                    <span className="py-0.5 rounded-xs bg-blue-50 dark:bg-blue-950/40 print:bg-blue-50 text-[#1E60D5] dark:text-blue-300 print:text-[#1E60D5]">Thu</span>
+                    <span className="py-0.5 rounded-xs bg-blue-50 dark:bg-blue-950/40 print:bg-blue-50 text-[#1E60D5] dark:text-blue-300 print:text-[#1E60D5]">Fri</span>
+                    <span className="py-0.5 rounded-xs bg-amber-100 dark:bg-amber-950/40 print:bg-amber-100 text-amber-900 dark:text-amber-300 print:text-amber-900">Sat</span>
                   </div>
 
                   <div className="grid grid-cols-7 gap-0.5">{renderMonthDaysGrid(month, true)}</div>
@@ -2114,10 +2118,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             })}
           </div>
         </div>
-      )}
+      </div>
 
       {/* 8. COMPANY HOLIDAYS MANAGEMENT TABLE */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-4">
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-4 print:hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
           <div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -2319,7 +2323,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       </div>
 
       {/* 9. Real Thai Public Holidays Summary (Non-overlapping with Company Holidays) */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-4">
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-4 print:hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
           <div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -2401,7 +2405,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       </div>
 
       {/* 10. Working & Holiday Statistics Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 print:hidden">
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-between">
           <div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">

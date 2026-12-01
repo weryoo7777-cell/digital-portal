@@ -42,13 +42,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {mobileOpen && (
         <div 
           onClick={onCloseMobile} 
-          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs lg:hidden transition-opacity"
+          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs lg:hidden transition-opacity print:hidden"
         />
       )}
 
       <aside className={`
         fixed top-0 bottom-0 left-0 z-50 w-72 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col
-        shadow-sm transition-transform duration-300 ease-in-out lg:translate-x-0
+        shadow-sm transition-transform duration-300 ease-in-out lg:translate-x-0 print:hidden
         ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
       `}>
         {/* 1. Top Header: Clean "QISHENG" typography only (No Q logo emblem icon, No "DIGITAL PORTAL" subtitle) */}

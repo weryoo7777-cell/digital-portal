@@ -1281,7 +1281,7 @@ export default function App() {
   const getTabTitle = () => getNavTabTitle(currentTab, language);
 
   return (
-    <div className={`min-h-screen ${darkMode ? 'dark bg-[#0B0F19] text-slate-100' : 'bg-[#F4F6F9] text-slate-900'} flex font-sans antialiased transition-colors duration-200`}>
+    <div className={`min-h-screen ${darkMode ? 'dark bg-[#0B0F19] text-slate-100' : 'bg-[#F4F6F9] text-slate-900'} print:bg-white print:text-slate-900 flex font-sans antialiased transition-colors duration-200`}>
       {/* 1. Left Navigation Sidebar */}
       <Sidebar
         currentTab={currentTab}
@@ -1298,7 +1298,7 @@ export default function App() {
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:pl-72 flex flex-col min-w-0">
+      <div className="flex-1 lg:pl-72 print:pl-0 flex flex-col min-w-0">
         {/* 2. Top App Bar (Only [ชื่อเครื่อง | IP] Badge + Copy + Language Toggle + Admin Mode button + Theme Toggle) */}
         <Header
           machineInfo={machineInfo}
@@ -1314,10 +1314,10 @@ export default function App() {
         />
 
         {/* Viewport Content */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 print:p-0 print:max-w-none max-w-[1440px] w-full mx-auto">
           {/* Advance 1-2 Day Corporate AC Cleaning Reminder Banner */}
           {showAcAdvanceReminderBanner && (
-            <div className="mb-5 max-w-7xl mx-auto p-4 rounded-2xl bg-amber-50/95 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="mb-5 max-w-7xl mx-auto p-4 rounded-2xl bg-amber-50/95 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3 print:hidden">
               <div className="flex items-start gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/70 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
                   <BellRing className="w-5 h-5" />

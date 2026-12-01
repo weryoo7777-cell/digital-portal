@@ -1,5 +1,5 @@
 {
-  "version": 135,
+  "version": 131,
   "adminPin": "1111",
   "latestAnnouncementId": "",
   "latestAnnouncementUpdatedAt": 1792116948851,
@@ -326,8 +326,7 @@
       "operatingHours": "วันจันทร์ - เสาร์ 08:30 - 17:30 น.",
       "notes": "✅ ถอดหน้ากากและแผ่นกรองอากาศ ทำความสะอาด\n✅ ถอดถาดน้ำทิ้งและชุดใบสวิง (เท่าที่รุ่นรองรับ)\n✅ ล้างคอยล์เย็นด้วยน้ำแรงดันที่เหมาะสม พร้อมขจัดคราบฝุ่นและเชื้อรา\n✅ ล้างโบลเวอร์ (พัดลมกรงกระรอก) ให้สะอาด\n✅ ล้างถาดรองน้ำทิ้งและตรวจสอบท่อน้ำทิ้ง พร้อมเป่าทำความสะอาดเพื่อป้องกันการอุดตัน\n✅ เช็ดทำความสะอาดตัวเครื่องทั้งภายในและภายนอก\n✅ ตรวจสอบการทำงานของเครื่องหลังล้าง เช่น ความเย็น การระบายน้ำ และเสียงการทำงาน\n✅ วัดอุณหภูมิและทดสอบระบบก่อนส่งมอบงาน\n\nหมายเหตุ\n\nราคาล้างแอร์ไม่รวมการเติมน้ำยาแอร์ หากตรวจพบว่าน้ำยาขาด จะประเมินราคาและแจ้งลูกค้าก่อนดำเนินการทุกครั้ง\nใช้เวลาล้างประมาณ 1.5–2 ชั่วโมง (ขึ้นอยู่กับสภาพเครื่องและความสกปรก)",
       "isHotline24h": false,
-      "updatedAt": "2026-11-30",
-      "quotations": []
+      "updatedAt": "2026-11-30"
     },
     {
       "id": "ven-1791961890129",
@@ -345,143 +344,23 @@
       "lineId": "@bangmod.cloud"
     }
   ],
-  "airConditioners": [
-    {
-      "id": "ac-1",
-      "floor": "ชั้นที่ 1",
-      "floorEn": "Floor 1",
-      "company": "Qisheng",
-      "roomTh": "ห้องอาหาร / ครัว",
-      "roomEn": "Dining Room / Kitchen",
-      "unitCount": 2,
-      "typeAndBtuTh": "แอร์ติดผนัง 12,000 BTU (2 ตัว)",
-      "typeAndBtuEn": "Wall-Mounted 12,000 BTU (2 units)",
-      "status": "completed",
-      "statusLabelTh": "ล้างเรียบร้อยแล้ว (มาตรฐาน 8 ข้อ)",
-      "statusLabelEn": "Cleaned (8-Step Standard)",
-      "serviceDateTh": "28/11/2026",
-      "serviceDateEn": "28/11/2026",
-      "scheduledDateIso": "2026-11-28"
-    },
-    {
-      "id": "ac-2",
-      "floor": "ชั้นที่ 1",
-      "floorEn": "Floor 1",
-      "company": "Qsprinting",
-      "roomTh": "ห้องปริ้นติ้ง",
-      "roomEn": "Printing Room",
-      "unitCount": 2,
-      "typeAndBtuTh": "แอร์ติดผนัง 12,000 BTU (2 ตัว)",
-      "typeAndBtuEn": "Wall-Mounted 12,000 BTU (2 units)",
-      "status": "completed",
-      "statusLabelTh": "ล้างเรียบร้อยแล้ว (มาตรฐาน 8 ข้อ)",
-      "statusLabelEn": "Cleaned (8-Step Standard)",
-      "serviceDateTh": "28/11/2026",
-      "serviceDateEn": "28/11/2026",
-      "scheduledDateIso": "2026-11-28"
-    },
-    {
-      "id": "ac-3",
-      "floor": "ชั้นที่ 2",
-      "floorEn": "Floor 2",
-      "company": "Qisheng",
-      "roomTh": "ห้องคุณฉี",
-      "roomEn": "Khun Qi Office",
-      "unitCount": 1,
-      "typeAndBtuTh": "แอร์แบบตั้งแขวน 18,000 BTU (1 ตัว)",
-      "typeAndBtuEn": "Floor/Ceiling Suspended 18,000 BTU (1 unit)",
-      "status": "scheduled",
-      "statusLabelTh": "กำหนดการนัดหมายช่าง (ใบเสนอราคา QU-6911024)",
-      "statusLabelEn": "Technician Scheduled (Quotation QU-6911024)",
-      "serviceDateTh": "12/12/2026",
-      "serviceDateEn": "12/12/2026",
-      "scheduledDateIso": "2026-12-12",
-      "quotationRef": "QU-6911024"
-    },
-    {
-      "id": "ac-4",
-      "floor": "ชั้นที่ 2",
-      "floorEn": "Floor 2",
-      "company": "Qisheng",
-      "roomTh": "ห้องบัญชี (แอร์แขวน)",
-      "roomEn": "Accounting Room (Suspended AC)",
-      "unitCount": 1,
-      "typeAndBtuTh": "แอร์แบบตั้งแขวน 18,000 BTU (1 ตัว)",
-      "typeAndBtuEn": "Floor/Ceiling Suspended 18,000 BTU (1 unit)",
-      "status": "scheduled",
-      "statusLabelTh": "กำหนดการนัดหมายช่าง (ใบเสนอราคา QU-6911024)",
-      "statusLabelEn": "Technician Scheduled (Quotation QU-6911024)",
-      "serviceDateTh": "12/12/2026",
-      "serviceDateEn": "12/12/2026",
-      "scheduledDateIso": "2026-12-12",
-      "quotationRef": "QU-6911024"
-    },
-    {
-      "id": "ac-5",
-      "floor": "ชั้นที่ 1",
-      "floorEn": "Floor 1",
-      "company": "Qisheng",
-      "roomTh": "ห้องประชุม",
-      "roomEn": "Meeting Room",
-      "unitCount": 1,
-      "typeAndBtuTh": "แอร์ฝังฝ้าเพดาน 24,000 BTU",
-      "typeAndBtuEn": "Ceiling Cassette 24,000 BTU",
-      "status": "upcoming",
-      "statusLabelTh": "รอบบริการถัดไป (พฤษภาคม 2570)",
-      "statusLabelEn": "Next Service Cycle (May 2027)",
-      "serviceDateTh": "รอถึงรอบบริการ",
-      "serviceDateEn": "Pending Next Cycle"
-    },
-    {
-      "id": "ac-6",
-      "floor": "ชั้นที่ 2",
-      "floorEn": "Floor 2",
-      "company": "Qisheng",
-      "roomTh": "ห้องบัญชี (ติดผนัง + ฝังฝ้า)",
-      "roomEn": "Accounting Room (Wall + Cassette)",
-      "unitCount": 2,
-      "typeAndBtuTh": "ติดผนัง 1 ตัว + ฝังฝ้าฝั่งพี่พิน 1 ตัว",
-      "typeAndBtuEn": "1 Wall-Mounted + 1 Ceiling Cassette (Phi Pin side)",
-      "status": "upcoming",
-      "statusLabelTh": "รอบบริการถัดไป (พฤษภาคม 2570)",
-      "statusLabelEn": "Next Service Cycle (May 2027)",
-      "serviceDateTh": "รอถึงรอบบริการ",
-      "serviceDateEn": "Pending Next Cycle"
-    },
-    {
-      "id": "ac-7",
-      "floor": "ชั้นที่ 3",
-      "floorEn": "Floor 3",
-      "company": "QSBOI",
-      "roomTh": "ห้อง QSBOI",
-      "roomEn": "QSBOI Office",
-      "unitCount": 1,
-      "typeAndBtuTh": "แอร์แบบตั้งแขวน 24,000 BTU",
-      "typeAndBtuEn": "Floor/Ceiling Suspended 24,000 BTU",
-      "status": "upcoming",
-      "statusLabelTh": "รอบบริการถัดไป (พฤษภาคม 2570)",
-      "statusLabelEn": "Next Service Cycle (May 2027)",
-      "serviceDateTh": "รอถึงรอบบริการ",
-      "serviceDateEn": "Pending Next Cycle"
-    },
-    {
-      "id": "ac-8",
-      "floor": "ชั้นที่ 3",
-      "floorEn": "Floor 3",
-      "company": "QSBOI",
-      "roomTh": "ห้อง Server (เปิด 24 ชม.)",
-      "roomEn": "Server Room (24-Hour Operation)",
-      "unitCount": 1,
-      "typeAndBtuTh": "แอร์ติดผนัง 18,000 BTU",
-      "typeAndBtuEn": "Wall-Mounted 18,000 BTU",
-      "status": "upcoming",
-      "statusLabelTh": "รอบบริการถัดไป (กุมภาพันธ์ 2570)",
-      "statusLabelEn": "Next Service Cycle (February 2027)",
-      "serviceDateTh": "ล้างทุก 3 เดือน",
-      "serviceDateEn": "Cleaned Every 3 Months"
-    }
-  ],
   "activityLogs": [
+    {
+      "id": "log-1796033070017-zm2v1",
+      "appId": "app-1791450581791",
+      "appName": "Book Cars",
+      "appNameTh": "จองรถ",
+      "appUrl": "https://docs.google.com/spreadsheets/d/1vBSReyBZ9eUEbUS3On9meloo3K5dDAsdkT0_iy1tGnQ/edit?gid=2095312518#gid=2095312518",
+      "category": "it",
+      "deviceId": "dev-mwsn7p9g-wa6dnyd",
+      "clientIp": "192.168.7.128",
+      "workstationHostname": "QISHENG-128",
+      "userName": "General User",
+      "userRole": "user",
+      "timestamp": 1796033150295,
+      "status": "launched",
+      "action": "Launched Web Application"
+    },
     {
       "id": "log-1795769241235-nw2xn",
       "appId": "app-1791453119061",
@@ -1003,5 +882,5 @@
       "action": "RouterOS Traffic Check"
     }
   ],
-  "lastModified": 1796029521395
+  "lastModified": 1796033150295
 }

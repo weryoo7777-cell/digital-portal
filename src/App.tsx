@@ -160,6 +160,12 @@ export default function App() {
     try {
       sessionStorage.removeItem('qs_admin_mode');
     } catch {}
+    if (currentTab === 'announcements') {
+      setCurrentTab('dashboard');
+      try {
+        sessionStorage.setItem('qs_active_tab', 'dashboard');
+      } catch {}
+    }
   };
 
   // Detect Client Machine on startup for badge display & strict machine isolation
@@ -940,6 +946,16 @@ export default function App() {
     }
   };
 
+  const handleSaveAirConditionersBatch = async (assets: AirConditionerAsset[]) => {
+    if (!assets || assets.length === 0) return;
+    const byId = new Map(assets.map((a) => [a.id, a]));
+    setAirConditioners((prev) => prev.map((item) => byId.get(item.id) || item));
+    const synced = await centralSyncService.saveAirConditionersBatch(assets);
+    if (synced && synced.length > 0) {
+      setAirConditioners(synced);
+    }
+  };
+
   const handleResetAirConditioners = async () => {
     const synced = await centralSyncService.resetAirConditioners();
     if (synced && synced.length > 0) {
@@ -1038,6 +1054,9 @@ export default function App() {
       localStorage.removeItem('qs_active_tab');
       const saved = sessionStorage.getItem('qs_active_tab');
       if (saved && VALID_NAV_TABS.includes(saved as NavTab)) {
+        if (saved === 'announcements' && !isAdminMode) {
+          return 'dashboard';
+        }
         return saved as NavTab;
       }
     } catch {}
@@ -1082,9 +1101,13 @@ export default function App() {
 
   // Centralized Navigation with State Reset & SessionStorage Synchronization
   const handleTabChange = (newTab: NavTab) => {
-    console.log('[Qisheng Portal] Navigating to tab:', newTab);
+    const targetTab: NavTab =
+      newTab === 'announcements' && !isAdmin
+        ? 'dashboard'
+        : newTab;
+    console.log('[Qisheng Portal] Navigating to tab:', targetTab);
     try {
-      sessionStorage.setItem('qs_active_tab', newTab);
+      sessionStorage.setItem('qs_active_tab', targetTab);
     } catch {}
     setSelectedAppForLaunch(null);
     setQuickActionModal({ isOpen: false, type: 'helpdesk' });
@@ -1096,7 +1119,7 @@ export default function App() {
     setAppToDeleteId(null);
     setMobileSidebarOpen(false);
     setSearchQuery('');
-    setCurrentTab(newTab);
+    setCurrentTab(targetTab);
   };
 
   // App Log Icon Helper
@@ -1842,6 +1865,7 @@ export default function App() {
               assets={airConditioners}
               isAdmin={isAdmin}
               onSaveAsset={handleSaveAirConditioner}
+              onSaveAssetsBatch={handleSaveAirConditionersBatch}
               onResetAssets={handleResetAirConditioners}
               onOpenAdminPinModal={() => setAdminPinModalOpen(true)}
               onNavigateToCalendar={(dateIso) => {

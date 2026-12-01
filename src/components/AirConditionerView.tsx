@@ -29,6 +29,7 @@ interface AirConditionerViewProps {
   assets?: AirConditionerAsset[];
   isAdmin?: boolean;
   onSaveAsset?: (asset: AirConditionerAsset) => Promise<void> | void;
+  onSaveAssetsBatch?: (assets: AirConditionerAsset[]) => Promise<void> | void;
   onResetAssets?: () => Promise<void> | void;
   onOpenAdminPinModal?: () => void;
   onNavigateToCalendar?: (dateIso?: string) => void;
@@ -39,6 +40,7 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
   assets,
   isAdmin = false,
   onSaveAsset,
+  onSaveAssetsBatch,
   onResetAssets,
   onOpenAdminPinModal,
   onNavigateToCalendar
@@ -51,9 +53,10 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | AirConditionerStatus>('all');
   const [floorFilter, setFloorFilter] = useState<string>('all');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  // Booking Modal State (Admin)
-  const [bookingTarget, setBookingTarget] = useState<AirConditionerAsset | null>(null);
+  // Booking Modal State (Single or Bulk Admin)
+  const [bookingTargets, setBookingTargets] = useState<AirConditionerAsset[]>([]);
   const [bookingStatus, setBookingStatus] = useState<AirConditionerStatus>('scheduled');
   const [bookingDateIso, setBookingDateIso] = useState<string>('');
   const [bookingQuotationRef, setBookingQuotationRef] = useState<string>('');
@@ -114,8 +117,44 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
     setFloorFilter('all');
   };
 
+  const selectedAssets = useMemo(() => {
+    const idSet = new Set(selectedIds);
+    return assetList.filter((item) => idSet.has(item.id));
+  }, [assetList, selectedIds]);
+
+  const selectedUnitSum = useMemo(
+    () => selectedAssets.reduce((sum, item) => sum + item.unitCount, 0),
+    [selectedAssets]
+  );
+
+  const allFilteredSelected = useMemo(
+    () =>
+      filteredAssets.length > 0 &&
+      filteredAssets.every((item) => selectedIds.includes(item.id)),
+    [filteredAssets, selectedIds]
+  );
+
+  const toggleSelectRow = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAllFiltered = () => {
+    if (allFilteredSelected) {
+      const filteredSet = new Set(filteredAssets.map((a) => a.id));
+      setSelectedIds((prev) => prev.filter((id) => !filteredSet.has(id)));
+    } else {
+      setSelectedIds((prev) => {
+        const merged = new Set(prev);
+        filteredAssets.forEach((a) => merged.add(a.id));
+        return Array.from(merged);
+      });
+    }
+  };
+
   const openBookingModal = (item: AirConditionerAsset) => {
-    setBookingTarget(item);
+    setBookingTargets([item]);
     setBookingStatus(item.status === 'upcoming' ? 'scheduled' : item.status);
     setBookingDateIso(item.scheduledDateIso || new Date().toISOString().split('T')[0]);
     setBookingQuotationRef(item.quotationRef || '');
@@ -123,9 +162,24 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
     setBookingError('');
   };
 
+  const openBulkBookingModal = () => {
+    if (selectedAssets.length === 0) return;
+    if (!isAdmin) {
+      onOpenAdminPinModal?.();
+      return;
+    }
+    const firstScheduled = selectedAssets.find((a) => a.scheduledDateIso);
+    setBookingTargets(selectedAssets);
+    setBookingStatus('scheduled');
+    setBookingDateIso(firstScheduled?.scheduledDateIso || new Date().toISOString().split('T')[0]);
+    setBookingQuotationRef(firstScheduled?.quotationRef || '');
+    setBookingNotes('');
+    setBookingError('');
+  };
+
   const handleSaveBooking = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!bookingTarget) return;
+    if (bookingTargets.length === 0) return;
 
     if ((bookingStatus === 'scheduled' || bookingStatus === 'completed') && !bookingDateIso) {
       setBookingError(
@@ -142,49 +196,62 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
     try {
       const displayDate = bookingDateIso ? formatIsoToDisplayDate(bookingDateIso) : '';
       const qRef = bookingQuotationRef.trim();
+      const trimmedNotes = bookingNotes.trim();
+      const isBulk = bookingTargets.length > 1;
 
-      let statusLabelTh = bookingTarget.statusLabelTh;
-      let statusLabelEn = bookingTarget.statusLabelEn;
-      let serviceDateTh = bookingTarget.serviceDateTh;
-      let serviceDateEn = bookingTarget.serviceDateEn;
+      const updatedList: AirConditionerAsset[] = bookingTargets.map((target) => {
+        let statusLabelTh = target.statusLabelTh;
+        let statusLabelEn = target.statusLabelEn;
+        let serviceDateTh = target.serviceDateTh;
+        let serviceDateEn = target.serviceDateEn;
 
-      if (bookingStatus === 'scheduled') {
-        statusLabelTh = qRef
-          ? `กำหนดการนัดหมายช่าง (ใบเสนอราคา ${qRef})`
-          : 'บุคกำหนดการนัดหมายล้างแอร์แล้ว';
-        statusLabelEn = qRef
-          ? `Technician Scheduled (Quotation ${qRef})`
-          : 'Cleaning Appointment Scheduled';
-        serviceDateTh = displayDate || serviceDateTh;
-        serviceDateEn = displayDate || serviceDateEn;
-      } else if (bookingStatus === 'completed') {
-        statusLabelTh = 'ล้างเรียบร้อยแล้ว (มาตรฐาน 8 ข้อ)';
-        statusLabelEn = 'Cleaned (8-Step Standard)';
-        serviceDateTh = displayDate || serviceDateTh;
-        serviceDateEn = displayDate || serviceDateEn;
-      } else {
-        statusLabelTh = 'รอบบริการถัดไป (รอถึงกำหนด)';
-        statusLabelEn = 'Next Service Cycle';
-        serviceDateTh = 'รอถึงรอบบริการ';
-        serviceDateEn = 'Pending Next Cycle';
+        if (bookingStatus === 'scheduled') {
+          statusLabelTh = qRef
+            ? `กำหนดการนัดหมายช่าง (ใบเสนอราคา ${qRef})`
+            : 'บุคกำหนดการนัดหมายล้างแอร์แล้ว';
+          statusLabelEn = qRef
+            ? `Technician Scheduled (Quotation ${qRef})`
+            : 'Cleaning Appointment Scheduled';
+          serviceDateTh = displayDate || serviceDateTh;
+          serviceDateEn = displayDate || serviceDateEn;
+        } else if (bookingStatus === 'completed') {
+          statusLabelTh = 'ล้างเรียบร้อยแล้ว (มาตรฐาน 8 ข้อ)';
+          statusLabelEn = 'Cleaned (8-Step Standard)';
+          serviceDateTh = displayDate || serviceDateTh;
+          serviceDateEn = displayDate || serviceDateEn;
+        } else {
+          statusLabelTh = 'รอบบริการถัดไป (รอถึงกำหนด)';
+          statusLabelEn = 'Next Service Cycle';
+          serviceDateTh = 'รอถึงรอบบริการ';
+          serviceDateEn = 'Pending Next Cycle';
+        }
+
+        return {
+          ...target,
+          status: bookingStatus,
+          statusLabelTh,
+          statusLabelEn,
+          serviceDateTh,
+          serviceDateEn,
+          scheduledDateIso: bookingStatus === 'upcoming' ? '' : bookingDateIso,
+          quotationRef: qRef || (isBulk ? target.quotationRef : undefined),
+          notes: trimmedNotes || (isBulk ? target.notes : undefined)
+        };
+      });
+
+      if (updatedList.length > 1 && onSaveAssetsBatch) {
+        await onSaveAssetsBatch(updatedList);
+      } else if (onSaveAsset) {
+        for (const item of updatedList) {
+          await onSaveAsset(item);
+        }
       }
 
-      const updated: AirConditionerAsset = {
-        ...bookingTarget,
-        status: bookingStatus,
-        statusLabelTh,
-        statusLabelEn,
-        serviceDateTh,
-        serviceDateEn,
-        scheduledDateIso: bookingStatus === 'upcoming' ? '' : bookingDateIso,
-        quotationRef: qRef || undefined,
-        notes: bookingNotes.trim() || undefined
-      };
-
-      if (onSaveAsset) {
-        await onSaveAsset(updated);
+      if (isBulk) {
+        const savedIds = new Set(updatedList.map((u) => u.id));
+        setSelectedIds((prev) => prev.filter((id) => !savedIds.has(id)));
       }
-      setBookingTarget(null);
+      setBookingTargets([]);
     } catch {
       setBookingError(
         language === 'TH'
@@ -464,6 +531,40 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
               ))}
             </div>
           </div>
+          {/* Bulk Selection Action Bar (Admin Only) */}
+          {isAdmin && selectedAssets.length > 0 && (
+            <div className="p-3 rounded-xl bg-blue-50/90 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <CheckSquare className="w-4 h-4 text-[#1E60D5] dark:text-blue-400 shrink-0" />
+                <span>
+                  {language === 'TH'
+                    ? `เลือกแล้ว ${selectedAssets.length} รายการ (รวม ${selectedUnitSum} เครื่อง)`
+                    : `Selected ${selectedAssets.length} locations (${selectedUnitSum} units)`}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds([])}
+                  className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                >
+                  {language === 'TH' ? 'ล้างที่เลือก' : 'Clear'}
+                </button>
+                <button
+                  type="button"
+                  onClick={openBulkBookingModal}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#1E60D5] hover:bg-blue-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+                >
+                  <CalendarPlus className="w-3.5 h-3.5" />
+                  <span>
+                    {language === 'TH'
+                      ? `บุควันล้างพร้อมกัน (${selectedAssets.length})`
+                      : `Book Same Date (${selectedAssets.length})`}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Table */}
@@ -472,6 +573,18 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                  {isAdmin && (
+                    <th className="py-3 pl-4 pr-2 w-10 text-center">
+                      <input
+                        type="checkbox"
+                        checked={allFilteredSelected}
+                        onChange={toggleSelectAllFiltered}
+                        aria-label={language === 'TH' ? 'เลือกทั้งหมด' : 'Select all'}
+                        title={language === 'TH' ? 'เลือกทั้งหมดเพื่อบุควันล้างพร้อมกัน' : 'Select all for bulk booking'}
+                        className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-[#1E60D5] focus:ring-[#1E60D5] cursor-pointer align-middle"
+                      />
+                    </th>
+                  )}
                   <th className="py-3 px-4 whitespace-nowrap">
                     {language === 'TH' ? 'ชั้น (Floor)' : 'Floor'}
                   </th>
@@ -523,16 +636,30 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
                   const daysUntil =
                     item.status === 'scheduled' ? getDaysUntilDate(item.scheduledDateIso) : null;
                   const isDueSoon = daysUntil !== null && daysUntil >= 0 && daysUntil <= 2;
+                  const isRowSelected = isAdmin && selectedIds.includes(item.id);
 
                   return (
                     <tr
                       key={item.id}
                       className={`transition-colors ${
-                        isDueSoon
+                        isRowSelected
+                          ? 'bg-blue-50/70 dark:bg-blue-950/30 hover:bg-blue-50 dark:hover:bg-blue-950/40'
+                          : isDueSoon
                           ? 'bg-amber-50/40 dark:bg-amber-950/20 hover:bg-amber-50/70 dark:hover:bg-amber-950/30'
                           : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
                       }`}
                     >
+                      {isAdmin && (
+                        <td className="py-3 pl-4 pr-2 text-center">
+                          <input
+                            type="checkbox"
+                            checked={isRowSelected}
+                            onChange={() => toggleSelectRow(item.id)}
+                            aria-label={language === 'TH' ? `เลือก ${item.roomTh}` : `Select ${item.roomEn}`}
+                            className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-[#1E60D5] focus:ring-[#1E60D5] cursor-pointer align-middle"
+                          />
+                        </td>
+                      )}
                       <td className="py-3 px-4 font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
                         {language === 'TH' ? item.floor : item.floorEn}
                       </td>
@@ -689,11 +816,11 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
         </div>
       </section>
 
-      {/* Admin AC Cleaning Booking Modal */}
-      {bookingTarget && (
+      {/* Admin AC Cleaning Booking Modal (Single or Bulk Same-Day) */}
+      {bookingTargets.length > 0 && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in"
-          onClick={() => setBookingTarget(null)}
+          onClick={() => setBookingTargets([])}
         >
           <div
             className="relative w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
@@ -706,16 +833,26 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
                 </div>
                 <div className="min-w-0">
                   <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                    {language === 'TH' ? 'บุควันล้างแอร์องค์กร' : 'Book AC Cleaning Date'}
+                    {bookingTargets.length > 1
+                      ? language === 'TH'
+                        ? `บุควันล้างแอร์พร้อมกัน (${bookingTargets.length} รายการ)`
+                        : `Bulk Book AC Cleaning (${bookingTargets.length} locations)`
+                      : language === 'TH'
+                      ? 'บุควันล้างแอร์องค์กร'
+                      : 'Book AC Cleaning Date'}
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                    {language === 'TH' ? bookingTarget.roomTh : bookingTarget.roomEn} · {bookingTarget.company}
+                    {bookingTargets.length > 1
+                      ? language === 'TH'
+                        ? `รวม ${bookingTargets.reduce((s, t) => s + t.unitCount, 0)} เครื่อง · นัดวันเดียวกันทั้งหมด`
+                        : `${bookingTargets.reduce((s, t) => s + t.unitCount, 0)} total units · Same-day schedule`
+                      : `${language === 'TH' ? bookingTargets[0].roomTh : bookingTargets[0].roomEn} · ${bookingTargets[0].company}`}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setBookingTarget(null)}
+                onClick={() => setBookingTargets([])}
                 className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -726,6 +863,25 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
               {bookingError && (
                 <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-300 text-xs">
                   {bookingError}
+                </div>
+              )}
+
+              {bookingTargets.length > 1 && (
+                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-1.5 max-h-32 overflow-y-auto">
+                  <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                    {language === 'TH' ? 'รายการแอร์ที่เลือก:' : 'Selected AC locations:'}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {bookingTargets.map((t) => (
+                      <span
+                        key={t.id}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-200"
+                      >
+                        <span>{language === 'TH' ? t.roomTh : t.roomEn}</span>
+                        <span className="font-mono text-slate-400">({t.unitCount})</span>
+                      </span>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -807,7 +963,7 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
                 <button
                   type="button"
                   disabled={isSavingBooking}
-                  onClick={() => setBookingTarget(null)}
+                  onClick={() => setBookingTargets([])}
                   className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   {language === 'TH' ? 'ยกเลิก' : 'Cancel'}
@@ -821,6 +977,10 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
                     ? language === 'TH'
                       ? 'กำลังบันทึก...'
                       : 'Saving...'
+                    : bookingTargets.length > 1
+                    ? language === 'TH'
+                      ? `บันทึกพร้อมกัน (${bookingTargets.length} รายการ)`
+                      : `Save All (${bookingTargets.length})`
                     : language === 'TH'
                     ? 'บันทึกนัดหมาย'
                     : 'Save Booking'}

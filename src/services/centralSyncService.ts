@@ -639,6 +639,30 @@ class CentralSyncService {
     }
   }
 
+  public async saveAirConditionersBatch(assets: AirConditionerAsset[]): Promise<AirConditionerAsset[] | null> {
+    try {
+      let latestList: AirConditionerAsset[] | null = null;
+      for (const asset of assets) {
+        const res = await fetch('/api/air-conditioners', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(asset)
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (Array.isArray(json.airConditioners)) {
+            latestList = json.airConditioners;
+          }
+        }
+      }
+      await this.syncNow();
+      return latestList;
+    } catch (err) {
+      console.error('[CentralSyncService] Failed to save batch air conditioner schedules:', err);
+      return null;
+    }
+  }
+
   public async resetAirConditioners(): Promise<AirConditionerAsset[] | null> {
     try {
       const res = await fetch('/api/air-conditioners/reset', {

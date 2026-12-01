@@ -1,11 +1,12 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import type { EnterpriseApp, CorporateAnnouncement, ActivityLogItem, PortalDataSyncResponse, VendorContact, VendorQuotation, AffiliateCompany, AirConditionerAsset } from '../types/index.ts';
+import type { EnterpriseApp, CorporateAnnouncement, ActivityLogItem, PortalDataSyncResponse, VendorContact, VendorQuotation, AffiliateCompany, AirConditionerAsset, CompanyHoliday } from '../types/index.ts';
 import { ENTERPRISE_APPS, CORPORATE_ANNOUNCEMENTS } from '../data/portalData.ts';
 import { INITIAL_VENDOR_CONTACTS } from '../data/vendorData.ts';
 import { INITIAL_AFFILIATES } from '../data/affiliatesData.ts';
 import { AIR_CONDITIONER_ASSETS } from '../data/airConditionerData.ts';
+import { getDefaultCompanyHolidays } from '../data/calendar2026Data.ts';
 import { resolveAppIcon } from '../utils/iconResolver.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -39,6 +40,7 @@ export interface CentralStoreSchema {
   announcements: CorporateAnnouncement[];
   vendorContacts: VendorContact[];
   airConditioners?: AirConditionerAsset[];
+  companyHolidays?: CompanyHoliday[];
   activityLogs: ActivityLogItem[];
   lastModified: number;
 }
@@ -134,6 +136,7 @@ class CentralStoreManager {
       announcements: seededAnnouncements,
       vendorContacts: [...INITIAL_VENDOR_CONTACTS],
       airConditioners: [...AIR_CONDITIONER_ASSETS],
+      companyHolidays: getDefaultCompanyHolidays(),
       activityLogs: [...INITIAL_ACTIVITY_LOGS],
       lastModified: now
     };
@@ -186,6 +189,9 @@ class CentralStoreManager {
                   return item;
                 })
               : [...AIR_CONDITIONER_ASSETS],
+            companyHolidays: Array.isArray(parsed.companyHolidays)
+              ? parsed.companyHolidays
+              : getDefaultCompanyHolidays(),
             activityLogs: Array.isArray(parsed.activityLogs) ? parsed.activityLogs : [...INITIAL_ACTIVITY_LOGS],
             lastModified: parsed.lastModified || Date.now()
           };
@@ -265,11 +271,13 @@ class CentralStoreManager {
       vendorContacts: this.store.vendorContacts,
       affiliates: this.getAffiliates(),
       airConditioners: this.getAirConditioners(),
+      companyHolidays: this.getCompanyHolidays(),
       activityLogs: clientLogs,
       latestAnnouncementId: this.store.latestAnnouncementId,
       latestAnnouncementUpdatedAt: this.store.latestAnnouncementUpdatedAt,
       lastAnnouncementAction: this.store.lastAnnouncementAction || 'init',
       serverTime: Date.now(),
+      lastModified: this.store.lastModified,
       version: this.store.version
     };
   }
@@ -741,6 +749,112 @@ class CentralStoreManager {
     this.store.version += 1;
     this.persistStore();
     return this.store.airConditioners;
+  }
+
+  // -------------------------------------------------------------
+  // Corporate Company Holidays (Persisted & Synced Across LAN)
+  // -------------------------------------------------------------
+  public getCompanyHolidays(): CompanyHoliday[] {
+    if (!Array.isArray(this.store.companyHolidays)) {
+      this.store.companyHolidays = getDefaultCompanyHolidays();
+    }
+    return [...this.store.companyHolidays].sort(
+      (a, b) => a.year - b.year || a.month - b.month || a.date - b.date
+    );
+  }
+
+  public setCompanyHolidays(holidays: CompanyHoliday[]): CompanyHoliday[] {
+    const dedupedMap = new Map<string, CompanyHoliday>();
+    for (const item of holidays) {
+      const year = Number(item.year) || 2026;
+      const month = Number(item.month);
+      const date = Number(item.date);
+      if (!month || !date) continue;
+      const key = `${year}-${month}-${date}`;
+      dedupedMap.set(key, {
+        ...item,
+        id: item.id || `hol-${year}-${month}-${date}`,
+        year,
+        month,
+        date,
+        occasionTh: String(item.occasionTh || '').trim(),
+        occasionEn: String(item.occasionEn || item.occasionTh || '').trim(),
+        updatedAt: item.updatedAt || new Date().toISOString().split('T')[0]
+      });
+    }
+    const sorted = Array.from(dedupedMap.values()).sort(
+      (a, b) => a.year - b.year || a.month - b.month || a.date - b.date
+    );
+    this.store.companyHolidays = sorted;
+    this.store.version += 1;
+    this.persistStore();
+    return sorted;
+  }
+
+  public saveCompanyHoliday(
+    holiday: Partial<CompanyHoliday>
+  ):
+    | { status: 'ok'; holiday: CompanyHoliday; holidays: CompanyHoliday[] }
+    | { status: 'duplicate_date'; existing: CompanyHoliday } {
+    const list = this.getCompanyHolidays();
+    const year = Number(holiday.year) || 2026;
+    const month = Number(holiday.month);
+    const date = Number(holiday.date);
+    const id = holiday.id ? String(holiday.id) : `hol-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+
+    // Enforce zero overlap among company holidays on the same date
+    const existingOnDate = list.find(
+      (h) => h.year === year && h.month === month && h.date === date && h.id !== id
+    );
+    if (existingOnDate) {
+      return { status: 'duplicate_date', existing: existingOnDate };
+    }
+
+    const cleanOccasionTh = String(holiday.occasionTh || '').trim();
+    const cleanOccasionEn = String(holiday.occasionEn || cleanOccasionTh).trim();
+    const savedItem: CompanyHoliday = {
+      id,
+      year,
+      month,
+      date,
+      occasionTh: cleanOccasionTh,
+      occasionEn: cleanOccasionEn,
+      isCustom: holiday.isCustom ?? true,
+      isPinnedCustom: holiday.isPinnedCustom ?? false,
+      updatedAt: new Date().toISOString().split('T')[0]
+    };
+
+    const existingIdx = list.findIndex((h) => h.id === id);
+    if (existingIdx >= 0) {
+      list[existingIdx] = { ...list[existingIdx], ...savedItem };
+    } else {
+      list.push(savedItem);
+    }
+
+    const sorted = list.sort((a, b) => a.year - b.year || a.month - b.month || a.date - b.date);
+    this.store.companyHolidays = sorted;
+    this.store.version += 1;
+    this.persistStore();
+    return { status: 'ok', holiday: savedItem, holidays: sorted };
+  }
+
+  public deleteCompanyHoliday(id: string): CompanyHoliday[] | null {
+    const list = this.getCompanyHolidays();
+    const next = list.filter((h) => h.id !== id);
+    if (next.length === list.length) {
+      return null;
+    }
+    this.store.companyHolidays = next;
+    this.store.version += 1;
+    this.persistStore();
+    return next;
+  }
+
+  public resetCompanyHolidays(): CompanyHoliday[] {
+    this.store.companyHolidays = getDefaultCompanyHolidays();
+    this.store.version += 1;
+    this.persistStore();
+    return this.getCompanyHolidays();
   }
 }
 

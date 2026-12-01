@@ -7,7 +7,8 @@ import {
   VendorContact,
   VendorQuotation,
   AffiliateCompany,
-  AirConditionerAsset
+  AirConditionerAsset,
+  CompanyHoliday
 } from '../types';
 
 type SyncListener = (data: PortalDataSyncResponse) => void;
@@ -16,6 +17,7 @@ class CentralSyncService {
   private listeners: Set<SyncListener> = new Set();
   private pollingIntervalId: any = null;
   private lastVersion: number = 0;
+  private lastModified: number = 0;
   private lastData: PortalDataSyncResponse | null = null;
   private isPolling: boolean = false;
   private clientHostname: string = '';
@@ -80,18 +82,23 @@ class CentralSyncService {
       if (this.clientIp) headers['x-client-ip'] = this.clientIp;
       if (this.clientDeviceId) headers['x-device-id'] = this.clientDeviceId;
 
-      const res = await fetch('/api/portal-data', {
+      const res = await fetch(`/api/portal-data?_t=${Date.now()}`, {
+        cache: 'no-store',
         headers
       });
       if (!res.ok) return null;
       const data: PortalDataSyncResponse = await res.json();
       
-      const hasChanged = !this.lastData || data.version !== this.lastVersion || 
+      const hasChanged =
+        !this.lastData ||
+        data.version !== this.lastVersion ||
+        (data.lastModified || 0) !== this.lastModified ||
         data.latestAnnouncementUpdatedAt !== this.lastData.latestAnnouncementUpdatedAt ||
         data.lastAnnouncementAction !== this.lastData.lastAnnouncementAction;
 
       this.lastData = data;
       this.lastVersion = data.version;
+      this.lastModified = data.lastModified || 0;
 
       if (hasChanged) {
         this.notifyListeners(data);
@@ -333,7 +340,7 @@ class CentralSyncService {
   public async uploadQuotationFile(
     file: File,
     options?: { vendorId?: string; excludeQuotationId?: string }
-  ): Promise<{ fileUrl: string; fileName: string; fileMimeType: string }> {
+  ): Promise<{ fileUrl: string; fileName: string; fileMimeType: string; isLocalOnly?: boolean }> {
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result || ''));
@@ -365,7 +372,8 @@ class CentralSyncService {
       return {
         fileUrl: dataUrl,
         fileName: file.name,
-        fileMimeType: inferredMime
+        fileMimeType: inferredMime,
+        isLocalOnly: true
       };
     };
 
@@ -407,7 +415,8 @@ class CentralSyncService {
       return {
         fileUrl: json.fileUrl,
         fileName: json.fileName,
-        fileMimeType: json.fileMimeType
+        fileMimeType: json.fileMimeType,
+        isLocalOnly: false
       };
     }
 
@@ -447,7 +456,8 @@ class CentralSyncService {
     return {
       fileUrl: finalJson.fileUrl,
       fileName: finalJson.fileName,
-      fileMimeType: finalJson.fileMimeType
+      fileMimeType: finalJson.fileMimeType,
+      isLocalOnly: false
     };
   }
 
@@ -645,6 +655,120 @@ class CentralSyncService {
       console.error('[CentralSyncService] Failed to reset air conditioners:', err);
       return null;
     }
+  }
+
+  // 4.8 Corporate Company Holidays Central Persistence
+  public async fetchCompanyHolidays(): Promise<CompanyHoliday[] | null> {
+    try {
+      const res = await fetch(`/api/holidays?_t=${Date.now()}`, {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const list = data.companyHolidays ?? data.holidays;
+        return Array.isArray(list) ? list : null;
+      }
+      return null;
+    } catch (err) {
+      console.warn('[CentralSyncService] Failed to fetch company holidays:', err);
+      return null;
+    }
+  }
+
+  public async saveCompanyHoliday(holiday: CompanyHoliday): Promise<CompanyHoliday[] | null> {
+    const res = await fetch('/api/holidays', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(holiday)
+    });
+    const text = await res.text().catch(() => '');
+    let json: any = {};
+    try {
+      json = text ? JSON.parse(text) : {};
+    } catch {
+      json = {};
+    }
+    if (!res.ok) {
+      if ((res.status === 404 && !json.error) || res.status === 405) {
+        return null;
+      }
+      throw new Error(json.error || `Failed to save company holiday (HTTP ${res.status})`);
+    }
+    await this.syncNow();
+    const list = json.companyHolidays ?? json.holidays;
+    return Array.isArray(list) ? list : null;
+  }
+
+  public async saveAllCompanyHolidays(holidays: CompanyHoliday[]): Promise<CompanyHoliday[] | null> {
+    const res = await fetch('/api/holidays', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ holidays })
+    });
+    const text = await res.text().catch(() => '');
+    let json: any = {};
+    try {
+      json = text ? JSON.parse(text) : {};
+    } catch {
+      json = {};
+    }
+    if (!res.ok) {
+      if ((res.status === 404 && !json.error) || res.status === 405) {
+        return null;
+      }
+      throw new Error(json.error || `Failed to save company holidays (HTTP ${res.status})`);
+    }
+    await this.syncNow();
+    const list = json.companyHolidays ?? json.holidays;
+    return Array.isArray(list) ? list : null;
+  }
+
+  public async deleteCompanyHoliday(holidayId: string): Promise<CompanyHoliday[] | null> {
+    const res = await fetch('/api/holidays/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: holidayId })
+    });
+    const text = await res.text().catch(() => '');
+    let json: any = {};
+    try {
+      json = text ? JSON.parse(text) : {};
+    } catch {
+      json = {};
+    }
+    if (!res.ok) {
+      if ((res.status === 404 && !json.error) || res.status === 405) {
+        return null;
+      }
+      throw new Error(json.error || `Failed to delete company holiday (HTTP ${res.status})`);
+    }
+    await this.syncNow();
+    const list = json.companyHolidays ?? json.holidays;
+    return Array.isArray(list) ? list : null;
+  }
+
+  public async resetCompanyHolidays(): Promise<CompanyHoliday[] | null> {
+    const res = await fetch('/api/holidays/reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    const text = await res.text().catch(() => '');
+    let json: any = {};
+    try {
+      json = text ? JSON.parse(text) : {};
+    } catch {
+      json = {};
+    }
+    if (!res.ok) {
+      if ((res.status === 404 && !json.error) || res.status === 405) {
+        return null;
+      }
+      throw new Error(json.error || `Failed to reset company holidays (HTTP ${res.status})`);
+    }
+    await this.syncNow();
+    const list = json.companyHolidays ?? json.holidays;
+    return Array.isArray(list) ? list : null;
   }
 
   // 5. Admin PIN Verification on Server

@@ -351,3 +351,163 @@ export const MONTHS_2026: MonthMeta[] = [
 export function getHolidayForDate(monthNumber: number, day: number): OfficialHoliday | undefined {
   return OFFICIAL_HOLIDAYS_2026.find(h => h.month === monthNumber && h.date === day);
 }
+
+export interface ThaiPublicHoliday {
+  year: number;
+  month: number; // 1-12
+  date: number; // 1-31
+  occasionTh: string;
+  occasionEn: string;
+}
+
+// Major official Thai public holidays (หลักๆ ตามปฏิทินประเทศไทย)
+const FIXED_MAJOR_THAI_HOLIDAYS: Array<Omit<ThaiPublicHoliday, 'year'>> = [
+  { month: 1, date: 1, occasionTh: 'วันขึ้นปีใหม่', occasionEn: "New Year's Day" },
+  { month: 4, date: 6, occasionTh: 'วันจักรี', occasionEn: 'Chakri Memorial Day' },
+  { month: 4, date: 13, occasionTh: 'วันสงกรานต์', occasionEn: 'Songkran Festival Day' },
+  { month: 4, date: 14, occasionTh: 'วันสงกรานต์', occasionEn: 'Songkran Festival Day' },
+  { month: 4, date: 15, occasionTh: 'วันสงกรานต์', occasionEn: 'Songkran Festival Day' },
+  { month: 5, date: 1, occasionTh: 'วันแรงงานแห่งชาติ', occasionEn: 'National Labour Day' },
+  { month: 5, date: 4, occasionTh: 'วันฉัตรมงคล', occasionEn: 'Coronation Day' },
+  { month: 6, date: 3, occasionTh: 'วันเฉลิมพระชนมพรรษา สมเด็จพระนางเจ้าฯ พระบรมราชินี', occasionEn: "H.M. Queen Suthida's Birthday" },
+  { month: 7, date: 28, occasionTh: 'วันเฉลิมพระชนมพรรษา พระบาทสมเด็จพระเจ้าอยู่หัว ร.10', occasionEn: "H.M. King Maha Vajiralongkorn's Birthday" },
+  { month: 8, date: 12, occasionTh: 'วันแม่แห่งชาติ', occasionEn: "National Mother's Day" },
+  { month: 10, date: 13, occasionTh: 'วันนวมินทรมหาราช (วันคล้ายวันสวรรคต ร.9)', occasionEn: 'King Bhumibol Adulyadej Memorial Day' },
+  { month: 10, date: 23, occasionTh: 'วันปิยมหาราช', occasionEn: 'Chulalongkorn Memorial Day' },
+  { month: 12, date: 5, occasionTh: 'วันชาติ และวันพ่อแห่งชาติ', occasionEn: "National Day & Father's Day" },
+  { month: 12, date: 10, occasionTh: 'วันรัฐธรรมนูญ', occasionEn: 'Constitution Day' },
+  { month: 12, date: 31, occasionTh: 'วันสิ้นปี', occasionEn: "New Year's Eve" }
+];
+
+export const MIN_CALENDAR_YEAR = 2024;
+export const MAX_CALENDAR_YEAR = 2035;
+export const CALENDAR_SELECTABLE_YEARS: number[] = Array.from(
+  { length: MAX_CALENDAR_YEAR - MIN_CALENDAR_YEAR + 1 },
+  (_, idx) => MIN_CALENDAR_YEAR + idx
+);
+
+const EXPLICIT_OBSERVED_YEARS = new Set([2025, 2026, 2027]);
+
+const LUNAR_AND_OBSERVED_THAI_HOLIDAYS: Record<number, Array<Omit<ThaiPublicHoliday, 'year'>>> = {
+  2024: [
+    { month: 2, date: 24, occasionTh: 'วันมาฆบูชา', occasionEn: 'Makha Bucha Day' },
+    { month: 5, date: 22, occasionTh: 'วันวิสาขบูชา', occasionEn: 'Visakha Bucha Day' },
+    { month: 7, date: 20, occasionTh: 'วันอาสาฬหบูชา', occasionEn: 'Asalha Bucha Day' }
+  ],
+  2025: [
+    { month: 2, date: 12, occasionTh: 'วันมาฆบูชา', occasionEn: 'Makha Bucha Day' },
+    { month: 4, date: 7, occasionTh: 'ชดเชยวันจักรี', occasionEn: 'Chakri Memorial Day (Observed)' },
+    { month: 5, date: 5, occasionTh: 'ชดเชยวันฉัตรมงคล', occasionEn: 'Coronation Day (Observed)' },
+    { month: 5, date: 11, occasionTh: 'วันวิสาขบูชา', occasionEn: 'Visakha Bucha Day' },
+    { month: 5, date: 12, occasionTh: 'ชดเชยวันวิสาขบูชา', occasionEn: 'Visakha Bucha Day (Observed)' },
+    { month: 7, date: 10, occasionTh: 'วันอาสาฬหบูชา', occasionEn: 'Asalha Bucha Day' }
+  ],
+  2026: [
+    { month: 3, date: 3, occasionTh: 'วันมาฆบูชา', occasionEn: 'Makha Bucha Day' },
+    { month: 5, date: 31, occasionTh: 'วันวิสาขบูชา', occasionEn: 'Visakha Bucha Day' },
+    { month: 6, date: 1, occasionTh: 'ชดเชยวันวิสาขบูชา', occasionEn: 'Visakha Bucha Day (Observed)' },
+    { month: 7, date: 29, occasionTh: 'วันอาสาฬหบูชา', occasionEn: 'Asalha Bucha Day' },
+    { month: 12, date: 7, occasionTh: 'ชดเชยวันชาติ และวันพ่อแห่งชาติ', occasionEn: "National Day & Father's Day (Observed)" }
+  ],
+  2027: [
+    { month: 2, date: 21, occasionTh: 'วันมาฆบูชา', occasionEn: 'Makha Bucha Day' },
+    { month: 2, date: 22, occasionTh: 'ชดเชยวันมาฆบูชา', occasionEn: 'Makha Bucha Day (Observed)' },
+    { month: 5, date: 3, occasionTh: 'ชดเชยวันแรงงานแห่งชาติ', occasionEn: 'National Labour Day (Observed)' },
+    { month: 5, date: 20, occasionTh: 'วันวิสาขบูชา', occasionEn: 'Visakha Bucha Day' },
+    { month: 7, date: 18, occasionTh: 'วันอาสาฬหบูชา', occasionEn: 'Asalha Bucha Day' },
+    { month: 7, date: 19, occasionTh: 'ชดเชยวันอาสาฬหบูชา', occasionEn: 'Asalha Bucha Day (Observed)' },
+    { month: 10, date: 25, occasionTh: 'ชดเชยวันปิยมหาราช', occasionEn: 'Chulalongkorn Memorial Day (Observed)' },
+    { month: 12, date: 6, occasionTh: 'ชดเชยวันชาติ และวันพ่อแห่งชาติ', occasionEn: "National Day & Father's Day (Observed)" }
+  ],
+  2028: [
+    { month: 2, date: 10, occasionTh: 'วันมาฆบูชา', occasionEn: 'Makha Bucha Day' },
+    { month: 5, date: 8, occasionTh: 'วันวิสาขบูชา', occasionEn: 'Visakha Bucha Day' },
+    { month: 7, date: 7, occasionTh: 'วันอาสาฬหบูชา', occasionEn: 'Asalha Bucha Day' }
+  ],
+  2029: [
+    { month: 2, date: 28, occasionTh: 'วันมาฆบูชา', occasionEn: 'Makha Bucha Day' },
+    { month: 5, date: 28, occasionTh: 'วันวิสาขบูชา', occasionEn: 'Visakha Bucha Day' },
+    { month: 7, date: 25, occasionTh: 'วันอาสาฬหบูชา', occasionEn: 'Asalha Bucha Day' }
+  ],
+  2030: [
+    { month: 2, date: 17, occasionTh: 'วันมาฆบูชา', occasionEn: 'Makha Bucha Day' },
+    { month: 5, date: 16, occasionTh: 'วันวิสาขบูชา', occasionEn: 'Visakha Bucha Day' },
+    { month: 7, date: 14, occasionTh: 'วันอาสาฬหบูชา', occasionEn: 'Asalha Bucha Day' }
+  ]
+};
+
+export function getThaiPublicHolidaysForYear(year: number): ThaiPublicHoliday[] {
+  const combined: ThaiPublicHoliday[] = [
+    ...FIXED_MAJOR_THAI_HOLIDAYS.map((item) => ({ year, ...item })),
+    ...(LUNAR_AND_OBSERVED_THAI_HOLIDAYS[year] || []).map((item) => ({ year, ...item }))
+  ];
+  const uniqueMap = new Map<string, ThaiPublicHoliday>();
+  for (const item of combined) {
+    const key = `${item.year}-${item.month}-${item.date}`;
+    if (!uniqueMap.has(key)) {
+      uniqueMap.set(key, item);
+    }
+  }
+
+  // Auto-compute Thai substitute holidays (วันหยุดชดเชย) for fixed/lunar holidays falling on Sat/Sun
+  // in years without an explicit full observed table (e.g. 2024, 2028-2035)
+  if (!EXPLICIT_OBSERVED_YEARS.has(year)) {
+    const baseEntries = Array.from(uniqueMap.values()).sort(
+      (a, b) => a.month - b.month || a.date - b.date
+    );
+    for (const item of baseEntries) {
+      const dow = new Date(year, item.month - 1, item.date).getDay();
+      if (dow === 0 || dow === 6) {
+        const candidate = new Date(year, item.month - 1, item.date + 1);
+        while (candidate.getFullYear() === year) {
+          const cDow = candidate.getDay();
+          const cMonth = candidate.getMonth() + 1;
+          const cDate = candidate.getDate();
+          const cKey = `${year}-${cMonth}-${cDate}`;
+          if (cDow !== 0 && cDow !== 6 && !uniqueMap.has(cKey)) {
+            uniqueMap.set(cKey, {
+              year,
+              month: cMonth,
+              date: cDate,
+              occasionTh: item.occasionTh.startsWith('ชดเชย')
+                ? item.occasionTh
+                : `ชดเชย${item.occasionTh}`,
+              occasionEn: `${item.occasionEn} (Observed)`
+            });
+            break;
+          }
+          candidate.setDate(candidate.getDate() + 1);
+        }
+      }
+    }
+  }
+
+  return Array.from(uniqueMap.values()).sort((a, b) => a.month - b.month || a.date - b.date);
+}
+
+export function getDayOfWeekMeta(year: number, month: number, date: number) {
+  const d = new Date(year, month - 1, date);
+  const daysEn = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const daysTh = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
+  const monthMeta = MONTHS_2026[month - 1] || MONTHS_2026[0];
+  return {
+    dayOfWeek: daysEn[d.getDay()] || 'Monday',
+    dayOfWeekTh: daysTh[d.getDay()] || 'จันทร์',
+    monthNameEn: monthMeta.shortEn,
+    monthNameTh: monthMeta.shortTh
+  };
+}
+
+export function getDefaultCompanyHolidays() {
+  return OFFICIAL_HOLIDAYS_2026.map((h) => ({
+    id: `hol-2026-${h.no}`,
+    year: 2026,
+    month: h.month,
+    date: h.date,
+    occasionTh: h.occasionTh,
+    occasionEn: h.occasionEn,
+    isCustom: false,
+    isPinnedCustom: false
+  }));
+}
+

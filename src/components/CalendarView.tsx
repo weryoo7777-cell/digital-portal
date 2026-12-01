@@ -1,47 +1,49 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { 
-  Calendar as CalendarIcon, 
-  ChevronLeft, 
-  ChevronRight, 
+import {
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
   ChevronDown,
   X,
-  Clock, 
-  CheckCircle2, 
-  Building2, 
-  FileText, 
-  Printer, 
-  Download, 
-  Info, 
-  Sparkles, 
-  CalendarDays, 
+  CheckCircle2,
+  FileText,
+  Printer,
+  CalendarDays,
   Grid3X3,
-  Check,
-  Upload,
   RotateCcw,
-  FileUp,
   AlertCircle,
   Pin,
   Trash2,
   Plus,
-  Eye,
+  Edit,
   ScanLine,
   AirVent,
-  BellRing
+  BellRing,
+  Flag
 } from 'lucide-react';
-import { AirConditionerAsset, RoomBooking } from '../types';
-import { 
-  COMPANY_INFO, 
-  CALENDAR_STATS, 
-  OFFICIAL_HOLIDAYS_2026, 
-  MONTHS_2026, 
-  OfficialHoliday, 
-  MonthMeta 
+import { AirConditionerAsset, CompanyHoliday, RoomBooking } from '../types';
+import {
+  CALENDAR_SELECTABLE_YEARS,
+  COMPANY_INFO,
+  MAX_CALENDAR_YEAR,
+  MIN_CALENDAR_YEAR,
+  MONTHS_2026,
+  MonthMeta,
+  ThaiPublicHoliday,
+  getDayOfWeekMeta,
+  getDefaultCompanyHolidays,
+  getThaiPublicHolidaysForYear
 } from '../data/calendar2026Data';
 import { formatIsoToDisplayDate, getDaysUntilDate } from '../data/airConditionerData';
 
 interface CalendarViewProps {
   roomBookings?: RoomBooking[];
   airConditionerBookings?: AirConditionerAsset[];
+  companyHolidays?: CompanyHoliday[];
+  onSaveCompanyHoliday?: (holiday: CompanyHoliday) => Promise<CompanyHoliday[] | null>;
+  onSaveAllCompanyHolidays?: (holidays: CompanyHoliday[]) => Promise<CompanyHoliday[] | null>;
+  onDeleteCompanyHoliday?: (holidayId: string) => Promise<CompanyHoliday[] | null>;
+  onResetCompanyHolidays?: () => Promise<CompanyHoliday[] | null>;
   focusDateIso?: string | null;
   onOpenAirConditioners?: () => void;
   language: 'TH' | 'EN';
@@ -65,7 +67,6 @@ interface ScannedHolidayCandidate {
 }
 
 const getMonthsForYear = (year: number): MonthMeta[] => {
-  if (year === 2026) return MONTHS_2026;
   return MONTHS_2026.map((base) => {
     const startDayOfWeek = new Date(year, base.monthIndex, 1).getDay();
     const daysCount = new Date(year, base.monthIndex + 1, 0).getDate();
@@ -77,14 +78,36 @@ const getMonthsForYear = (year: number): MonthMeta[] => {
   });
 };
 
-export const CalendarView: React.FC<CalendarViewProps> = ({ 
+const getDaysInMonth = (year: number, monthNumber: number): number => {
+  return new Date(year, monthNumber, 0).getDate();
+};
+
+const getYearlyCounts = (year: number) => {
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const totalDays = isLeap ? 366 : 365;
+  let weeklyHolidays = 0;
+  for (let m = 0; m < 12; m++) {
+    const daysInM = new Date(year, m + 1, 0).getDate();
+    for (let d = 1; d <= daysInM; d++) {
+      const dow = new Date(year, m, d).getDay();
+      if (dow === 0 || dow === 6) weeklyHolidays++;
+    }
+  }
+  return { totalDays, weeklyHolidays };
+};
+
+export const CalendarView: React.FC<CalendarViewProps> = ({
   airConditionerBookings = [],
+  companyHolidays: propCompanyHolidays,
+  onSaveCompanyHoliday,
+  onSaveAllCompanyHolidays,
+  onDeleteCompanyHoliday,
+  onResetCompanyHolidays,
   focusDateIso,
   onOpenAirConditioners,
   language,
   isAdmin = false
 }) => {
-  // Real-time System Date calculation based on system date
   const now = useMemo(() => new Date(), []);
   const currentYear = now.getFullYear();
   const currentMonthIndex = now.getMonth();
@@ -102,23 +125,72 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     }
     return currentMonthIndex;
   });
-  // View mode is strictly Grid views: 'monthly' or 'yearly' (Image View removed as per user request #2)
+
   const [viewMode, setViewMode] = useState<'monthly' | 'yearly'>('monthly');
   const [monthPickerOpen, setMonthPickerOpen] = useState<boolean>(false);
   const [uploadSuccessNotice, setUploadSuccessNotice] = useState<string | null>(null);
   const [uploadErrorNotice, setUploadErrorNotice] = useState<string | null>(null);
 
-  // Dynamic Company Holidays (Stored in localStorage, defaulting to OFFICIAL_HOLIDAYS_2026)
-  const [holidays, setHolidays] = useState<OfficialHoliday[]>(() => {
-    try {
-      const stored = localStorage.getItem('qs_company_holidays_2026');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {}
-    return OFFICIAL_HOLIDAYS_2026;
-  });
+  // Fallback local state if central props are omitted
+  const [localHolidays, setLocalHolidays] = useState<CompanyHoliday[]>(() => getDefaultCompanyHolidays());
+
+  const activeCompanyHolidays = useMemo(() => {
+    const source = Array.isArray(propCompanyHolidays) ? propCompanyHolidays : localHolidays;
+    return [...source].sort((a, b) => a.year - b.year || a.month - b.month || a.date - b.date);
+  }, [propCompanyHolidays, localHolidays]);
+
+  const yearCompanyHolidays = useMemo(() => {
+    return activeCompanyHolidays
+      .filter((h) => h.year === selectedYear)
+      .sort((a, b) => a.month - b.month || a.date - b.date);
+  }, [activeCompanyHolidays, selectedYear]);
+
+  const selectableYears = useMemo(() => {
+    const yearSet = new Set<number>(CALENDAR_SELECTABLE_YEARS);
+    yearSet.add(selectedYear);
+    yearSet.add(currentYear);
+    activeCompanyHolidays.forEach((h) => {
+      if (Number.isFinite(h.year)) yearSet.add(h.year);
+    });
+    return Array.from(yearSet).sort((a, b) => a - b);
+  }, [activeCompanyHolidays, selectedYear, currentYear]);
+
+  const minSelectableYear = selectableYears[0] ?? MIN_CALENDAR_YEAR;
+  const maxSelectableYear = selectableYears[selectableYears.length - 1] ?? MAX_CALENDAR_YEAR;
+
+  // Real Thai Public Holidays for the selected year (filtered so they NEVER overlap Company Holidays)
+  const allThaiHolidaysInYear = useMemo(
+    () => getThaiPublicHolidaysForYear(selectedYear),
+    [selectedYear]
+  );
+
+  const companyHolidayDateKeys = useMemo(() => {
+    const set = new Set<string>();
+    for (const h of yearCompanyHolidays) {
+      set.add(`${h.year}-${h.month}-${h.date}`);
+    }
+    return set;
+  }, [yearCompanyHolidays]);
+
+  const nonOverlappingThaiHolidays = useMemo(() => {
+    return allThaiHolidaysInYear.filter(
+      (th) => !companyHolidayDateKeys.has(`${th.year}-${th.month}-${th.date}`)
+    );
+  }, [allThaiHolidaysInYear, companyHolidayDateKeys]);
+
+  // Add / Edit Company Holiday Modal State
+  const [holidayModalOpen, setHolidayModalOpen] = useState(false);
+  const [editingHoliday, setEditingHoliday] = useState<CompanyHoliday | null>(null);
+  const [formHolidayYear, setFormHolidayYear] = useState<number>(2026);
+  const [formHolidayMonth, setFormHolidayMonth] = useState<number>(1);
+  const [formHolidayDate, setFormHolidayDate] = useState<number>(1);
+  const [formHolidayOccasionTh, setFormHolidayOccasionTh] = useState<string>('');
+  const [formHolidayOccasionEn, setFormHolidayOccasionEn] = useState<string>('');
+  const [holidayFormError, setHolidayFormError] = useState<string>('');
+  const [isSavingHoliday, setIsSavingHoliday] = useState<boolean>(false);
+
+  // Inline Delete Confirmation State (never use window.confirm)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Scanner Modal & Upload States
   const [scannerModalOpen, setScannerModalOpen] = useState(false);
@@ -135,7 +207,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Sync calendar focus when navigated from an AC booking or reminder
   useEffect(() => {
     if (focusDateIso && /^\d{4}-\d{2}-\d{2}$/.test(focusDateIso)) {
       const [y, m] = focusDateIso.split('-').map(Number);
@@ -147,33 +218,206 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     }
   }, [focusDateIso]);
 
-  // User Request 4.1: Reset local state on unmount
   useEffect(() => {
     return () => {
       setMonthPickerOpen(false);
       setScannerModalOpen(false);
+      setHolidayModalOpen(false);
       setIsScanning(false);
       setUploadSuccessNotice(null);
       setUploadErrorNotice(null);
     };
   }, []);
 
+  const showSuccess = (msg: string) => {
+    setUploadErrorNotice(null);
+    setUploadSuccessNotice(msg);
+    setTimeout(() => setUploadSuccessNotice(null), 4500);
+  };
+
+  const showError = (msg: string) => {
+    setUploadSuccessNotice(null);
+    setUploadErrorNotice(msg);
+    setTimeout(() => setUploadErrorNotice(null), 4500);
+  };
+
+  // Open Create Company Holiday Modal (optionally pre-filled from a Thai Holiday or selected month)
+  const openCreateHolidayModal = (prefill?: {
+    year?: number;
+    month?: number;
+    date?: number;
+    occasionTh?: string;
+    occasionEn?: string;
+  }) => {
+    const targetYear = prefill?.year || selectedYear;
+    const targetMonth = prefill?.month || selectedMonthIndex + 1;
+    const maxDay = getDaysInMonth(targetYear, targetMonth);
+    const targetDate = Math.min(prefill?.date || 1, maxDay);
+
+    setEditingHoliday(null);
+    setFormHolidayYear(targetYear);
+    setFormHolidayMonth(targetMonth);
+    setFormHolidayDate(targetDate);
+    setFormHolidayOccasionTh(prefill?.occasionTh || '');
+    setFormHolidayOccasionEn(prefill?.occasionEn || '');
+    setHolidayFormError('');
+    setHolidayModalOpen(true);
+  };
+
+  const openEditHolidayModal = (holiday: CompanyHoliday) => {
+    setEditingHoliday(holiday);
+    setFormHolidayYear(holiday.year);
+    setFormHolidayMonth(holiday.month);
+    setFormHolidayDate(holiday.date);
+    setFormHolidayOccasionTh(holiday.occasionTh);
+    setFormHolidayOccasionEn(holiday.occasionEn || '');
+    setHolidayFormError('');
+    setHolidayModalOpen(true);
+  };
+
+  // Detect duplicate date collision in form
+  const formOverlapHoliday = useMemo(() => {
+    return activeCompanyHolidays.find(
+      (h) =>
+        h.id !== editingHoliday?.id &&
+        h.year === formHolidayYear &&
+        h.month === formHolidayMonth &&
+        h.date === formHolidayDate
+    );
+  }, [activeCompanyHolidays, editingHoliday?.id, formHolidayYear, formHolidayMonth, formHolidayDate]);
+
+  // Detect matching Thai Public Holiday on the selected date in form
+  const formMatchingThaiHoliday = useMemo(() => {
+    return getThaiPublicHolidaysForYear(formHolidayYear).find(
+      (th) => th.month === formHolidayMonth && th.date === formHolidayDate
+    );
+  }, [formHolidayYear, formHolidayMonth, formHolidayDate]);
+
+  const maxDaysForFormMonth = useMemo(
+    () => getDaysInMonth(formHolidayYear, formHolidayMonth),
+    [formHolidayYear, formHolidayMonth]
+  );
+
+  const handleSubmitHolidayForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (!formHolidayOccasionTh.trim()) {
+      setHolidayFormError(
+        language === 'TH'
+          ? 'กรุณาระบุชื่อวันหยุดองค์กร (ภาษาไทย)'
+          : 'Please enter the holiday name'
+      );
+      return;
+    }
+
+    if (formOverlapHoliday) {
+      setHolidayFormError(
+        language === 'TH'
+          ? `วันที่ ${formHolidayDate}/${formHolidayMonth}/${formHolidayYear} มีวันหยุดองค์กรอยู่แล้ว ("${formOverlapHoliday.occasionTh}") ไม่สามารถลงซ้ำกันได้`
+          : `Company holiday already exists on ${formHolidayYear}-${formHolidayMonth}-${formHolidayDate} ("${formOverlapHoliday.occasionEn}")`
+      );
+      return;
+    }
+
+    const validDate = Math.max(1, Math.min(formHolidayDate, maxDaysForFormMonth));
+    const payload: CompanyHoliday = {
+      id: editingHoliday
+        ? editingHoliday.id
+        : `hol-${formHolidayYear}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      year: formHolidayYear,
+      month: formHolidayMonth,
+      date: validDate,
+      occasionTh: formHolidayOccasionTh.trim(),
+      occasionEn: formHolidayOccasionEn.trim() || formHolidayOccasionTh.trim(),
+      isCustom: true,
+      isPinnedCustom: editingHoliday?.isPinnedCustom ?? false,
+      updatedAt: new Date().toISOString().split('T')[0]
+    };
+
+    setIsSavingHoliday(true);
+    setHolidayFormError('');
+    try {
+      if (onSaveCompanyHoliday) {
+        await onSaveCompanyHoliday(payload);
+      } else {
+        setLocalHolidays((prev) => {
+          const exists = prev.some((h) => h.id === payload.id);
+          const next = exists ? prev.map((h) => (h.id === payload.id ? payload : h)) : [...prev, payload];
+          return next.sort((a, b) => a.year - b.year || a.month - b.month || a.date - b.date);
+        });
+      }
+      setHolidayModalOpen(false);
+      setSelectedYear(payload.year);
+      setSelectedMonthIndex(payload.month - 1);
+      showSuccess(
+        language === 'TH'
+          ? editingHoliday
+            ? `อัปเดตวันหยุดองค์กร "${payload.occasionTh}" เรียบร้อยแล้ว`
+            : `เพิ่มวันหยุดองค์กร "${payload.occasionTh}" เรียบร้อยแล้ว`
+          : editingHoliday
+          ? `Updated company holiday "${payload.occasionEn}"`
+          : `Added company holiday "${payload.occasionEn}"`
+      );
+    } catch (err: any) {
+      setHolidayFormError(
+        err?.message ||
+          (language === 'TH'
+            ? 'ไม่สามารถบันทึกวันหยุดองค์กรได้ กรุณาลองใหม่อีกครั้ง'
+            : 'Failed to save company holiday.')
+      );
+    } finally {
+      setIsSavingHoliday(false);
+    }
+  };
+
+  const handleDeleteHoliday = async (holiday: CompanyHoliday) => {
+    try {
+      if (onDeleteCompanyHoliday) {
+        await onDeleteCompanyHoliday(holiday.id);
+      } else {
+        setLocalHolidays((prev) => prev.filter((h) => h.id !== holiday.id));
+      }
+      setConfirmDeleteId(null);
+      showSuccess(
+        language === 'TH'
+          ? `ลบวันหยุด "${holiday.occasionTh}" เรียบร้อยแล้ว`
+          : `Deleted holiday "${holiday.occasionEn}"`
+      );
+    } catch (err: any) {
+      showError(
+        err?.message ||
+          (language === 'TH' ? 'ไม่สามารถลบวันหยุดได้' : 'Failed to delete holiday')
+      );
+    }
+  };
+
+  const handleResetHolidays = async () => {
+    try {
+      if (onResetCompanyHolidays) {
+        await onResetCompanyHolidays();
+      } else {
+        setLocalHolidays(getDefaultCompanyHolidays());
+      }
+      setConfirmDeleteId(null);
+      showSuccess(
+        language === 'TH'
+          ? 'รีเซ็ตวันหยุดบริษัทกลับเป็นค่ามาตรฐาน 14 วันเรียบร้อยแล้ว'
+          : 'Reset company holidays to default 14 official days'
+      );
+    } catch (err: any) {
+      showError(
+        err?.message ||
+          (language === 'TH' ? 'ไม่สามารถรีเซ็ตวันหยุดได้' : 'Failed to reset holidays')
+      );
+    }
+  };
+
   const handleTriggerUpload = () => {
     fileInputRef.current?.click();
   };
 
-  // Helper to get Thai & English day of week for 2026 date
-  const getDayOfWeekMeta = (month: number, date: number) => {
-    const d = new Date(2026, month - 1, date);
-    const daysEn = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    const daysTh = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
-    return {
-      dayOfWeek: daysEn[d.getDay()] || 'Monday',
-      dayOfWeekTh: daysTh[d.getDay()] || 'จันทร์'
-    };
-  };
-
-  // User Request 2.1: Scan / parse uploaded image or document to pin company holidays directly
+  // Scan / parse uploaded image or document to pin company holidays directly
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -184,20 +428,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     const isPdf = file.type === 'application/pdf';
 
     if (!isImage && !isPdf) {
-      setUploadErrorNotice(
-        language === 'TH' 
-          ? 'กรุณาอัปโหลดไฟล์รูปภาพปฏิทิน (.png, .jpg, .webp) หรือเอกสาร (.pdf)' 
+      showError(
+        language === 'TH'
+          ? 'กรุณาอัปโหลดไฟล์รูปภาพปฏิทิน (.png, .jpg, .webp) หรือเอกสาร (.pdf)'
           : 'Please upload a calendar image (.png, .jpg, .webp) or .pdf'
       );
-      setTimeout(() => setUploadErrorNotice(null), 4000);
       return;
     }
 
     if (file.size > 25 * 1024 * 1024) {
-      setUploadErrorNotice(
-        language === 'TH' ? 'ขนาดไฟล์ต้องไม่เกิน 25MB' : 'File size must be under 25MB'
-      );
-      setTimeout(() => setUploadErrorNotice(null), 4000);
+      showError(language === 'TH' ? 'ขนาดไฟล์ต้องไม่เกิน 25MB' : 'File size must be under 25MB');
       return;
     }
 
@@ -210,19 +450,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       const dataUrl = typeof event.target?.result === 'string' ? event.target.result : null;
       setScannedFilePreview(dataUrl);
 
-      // Simulate intelligent corporate OCR scanner
       setTimeout(() => {
         setIsScanning(false);
 
-        // Pre-populate smart corporate holiday candidates detected from calendar notice
         const sampleCandidates: ScannedHolidayCandidate[] = [
           {
             id: 'cand-1',
             date: 16,
             month: 1,
-            monthNameEn: 'Jan',
-            monthNameTh: 'ม.ค.',
-            ...getDayOfWeekMeta(1, 16),
+            ...getDayOfWeekMeta(selectedYear, 1, 16),
             occasionTh: 'วันสัมมนาประจำปีองค์กร & อบรมพัฒนาบุคลากร QISHENG',
             occasionEn: 'QISHENG Annual Staff Development & Strategic Summit',
             selected: true
@@ -231,9 +467,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             id: 'cand-2',
             date: 10,
             month: 4,
-            monthNameEn: 'Apr',
-            monthNameTh: 'เม.ย.',
-            ...getDayOfWeekMeta(4, 10),
+            ...getDayOfWeekMeta(selectedYear, 4, 10),
             occasionTh: 'วันหยุดพิเศษเทศกาลสงกรานต์เพิ่มเติมของบริษัท',
             occasionEn: 'Special Corporate Songkran Additional Day Off',
             selected: true
@@ -242,9 +476,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             id: 'cand-3',
             date: 1,
             month: 7,
-            monthNameEn: 'Jul',
-            monthNameTh: 'ก.ค.',
-            ...getDayOfWeekMeta(7, 1),
+            ...getDayOfWeekMeta(selectedYear, 7, 1),
             occasionTh: 'วันหยุดกลางปีและตรวจนับสต็อกสินค้าประจำปี',
             occasionEn: 'Corporate Mid-Year Break & Annual Inventory Audit',
             selected: true
@@ -253,9 +485,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             id: 'cand-4',
             date: 23,
             month: 10,
-            monthNameEn: 'Oct',
-            monthNameTh: 'ต.ค.',
-            ...getDayOfWeekMeta(10, 23),
+            ...getDayOfWeekMeta(selectedYear, 10, 23),
             occasionTh: 'วันปิยมหาราช (วันหยุดตามประเพณีบริษัท)',
             occasionEn: 'Chulalongkorn Memorial Day (Company Holiday)',
             selected: true
@@ -264,9 +494,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             id: 'cand-5',
             date: 25,
             month: 12,
-            monthNameEn: 'Dec',
-            monthNameTh: 'ธ.ค.',
-            ...getDayOfWeekMeta(12, 25),
+            ...getDayOfWeekMeta(selectedYear, 12, 25),
             occasionTh: 'วันจัดกิจกรรมส่งท้ายปี QISHENG Annual Gala Dinner',
             occasionEn: 'QISHENG Corporate Year-End Celebration & Staff Party',
             selected: true
@@ -274,35 +502,34 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         ];
 
         setScannedCandidates(sampleCandidates);
-      }, 1000);
+      }, 900);
     };
 
     reader.readAsDataURL(file);
     e.target.value = '';
   };
 
-  // Toggle selection for candidate
   const handleToggleCandidate = (id: string) => {
-    setScannedCandidates(prev => 
-      prev.map(c => c.id === id ? { ...c, selected: !c.selected } : c)
+    setScannedCandidates((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, selected: !c.selected } : c))
     );
   };
 
-  // Add a custom candidate manually to the list
   const handleAddCustomCandidate = (e: React.FormEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (!newHolidayOccasionTh.trim()) return;
 
-    const monthMeta = MONTHS_2026[newHolidayMonth - 1] || MONTHS_2026[0];
-    const dayMeta = getDayOfWeekMeta(newHolidayMonth, newHolidayDate);
+    const maxD = getDaysInMonth(selectedYear, newHolidayMonth);
+    const validD = Math.max(1, Math.min(newHolidayDate, maxD));
+    const dayMeta = getDayOfWeekMeta(selectedYear, newHolidayMonth, validD);
 
     const newCandidate: ScannedHolidayCandidate = {
       id: `cand-custom-${Date.now()}`,
-      date: newHolidayDate,
+      date: validD,
       month: newHolidayMonth,
-      monthNameEn: monthMeta.shortEn,
-      monthNameTh: monthMeta.shortTh,
+      monthNameEn: dayMeta.monthNameEn,
+      monthNameTh: dayMeta.monthNameTh,
       dayOfWeek: dayMeta.dayOfWeek,
       dayOfWeekTh: dayMeta.dayOfWeekTh,
       occasionTh: newHolidayOccasionTh.trim(),
@@ -310,99 +537,83 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       selected: true
     };
 
-    setScannedCandidates(prev => [newCandidate, ...prev]);
+    setScannedCandidates((prev) => [newCandidate, ...prev]);
     setNewHolidayOccasionTh('');
     setNewHolidayOccasionEn('');
   };
 
-  // Confirm and pin scanned holidays to main calendar
-  const handleConfirmPinHolidays = () => {
-    const selected = scannedCandidates.filter(c => c.selected);
+  const handleConfirmPinHolidays = async () => {
+    const selected = scannedCandidates.filter((c) => c.selected);
     if (selected.length === 0) {
-      setUploadErrorNotice(language === 'TH' ? 'กรุณาเลือกวันหยุดอย่างน้อย 1 รายการเพื่อปักหมุด' : 'Please select at least one holiday to pin');
-      setTimeout(() => setUploadErrorNotice(null), 3000);
+      showError(
+        language === 'TH'
+          ? 'กรุณาเลือกวันหยุดอย่างน้อย 1 รายการเพื่อปักหมุด'
+          : 'Please select at least one holiday to pin'
+      );
       return;
     }
 
-    setHolidays(prev => {
-      // Merge: replace existing if same month & date, or append new
-      const merged = [...prev];
-      selected.forEach(item => {
-        const existingIdx = merged.findIndex(h => h.month === item.month && h.date === item.date);
-        const newHol: OfficialHoliday & { isPinnedCustom?: boolean } = {
-          no: existingIdx >= 0 ? merged[existingIdx].no : merged.length + 1,
-          date: item.date,
-          dayOfWeek: item.dayOfWeek,
-          dayOfWeekTh: item.dayOfWeekTh,
-          month: item.month,
-          monthNameEn: item.monthNameEn,
-          monthNameTh: item.monthNameTh,
-          occasionEn: item.occasionEn,
-          occasionTh: item.occasionTh,
-          isHoliday: true,
-          isPinnedCustom: true
-        };
+    const merged = [...activeCompanyHolidays];
+    const today = new Date().toISOString().split('T')[0];
 
-        if (existingIdx >= 0) {
-          merged[existingIdx] = newHol;
-        } else {
-          merged.push(newHol);
-        }
-      });
+    selected.forEach((item) => {
+      const existingIdx = merged.findIndex(
+        (h) => h.year === selectedYear && h.month === item.month && h.date === item.date
+      );
+      const newHol: CompanyHoliday = {
+        id:
+          existingIdx >= 0
+            ? merged[existingIdx].id
+            : `hol-${selectedYear}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        year: selectedYear,
+        month: item.month,
+        date: item.date,
+        occasionTh: item.occasionTh,
+        occasionEn: item.occasionEn,
+        isCustom: true,
+        isPinnedCustom: true,
+        updatedAt: today
+      };
 
-      // Sort by month then date
-      merged.sort((a, b) => a.month - b.month || a.date - b.date);
-      // Re-assign sequence numbers
-      const finalHolidays = merged.map((h, i) => ({ ...h, no: i + 1 }));
-
-      try {
-        localStorage.setItem('qs_company_holidays_2026', JSON.stringify(finalHolidays));
-      } catch {}
-
-      return finalHolidays;
+      if (existingIdx >= 0) {
+        merged[existingIdx] = newHol;
+      } else {
+        merged.push(newHol);
+      }
     });
 
-    setScannerModalOpen(false);
-    setUploadSuccessNotice(
-      language === 'TH' 
-        ? `สแกนและปักหมุดวันหยุดบริษัทจำนวน ${selected.length} รายการลงบนตารางปฏิทินเรียบร้อยแล้ว!` 
-        : `Successfully pinned ${selected.length} company holidays to the calendar grid!`
-    );
-    setTimeout(() => setUploadSuccessNotice(null), 5000);
-  };
+    merged.sort((a, b) => a.year - b.year || a.month - b.month || a.date - b.date);
 
-  // Reset holidays to default 14 official holidays
-  const handleResetHolidays = () => {
-    setHolidays(OFFICIAL_HOLIDAYS_2026);
     try {
-      localStorage.removeItem('qs_company_holidays_2026');
-    } catch {}
-    setUploadSuccessNotice(
-      language === 'TH' 
-        ? 'รีเซ็ตวันหยุดบริษัทกลับเป็นค่ามาตรฐาน 14 วันเรียบร้อยแล้ว' 
-        : 'Reset company holidays to default 14 official days'
-    );
-    setTimeout(() => setUploadSuccessNotice(null), 4000);
-  };
-
-  // Delete an individual holiday
-  const handleDeleteHoliday = (no: number) => {
-    setHolidays(prev => {
-      const filtered = prev.filter(h => h.no !== no).map((h, i) => ({ ...h, no: i + 1 }));
-      try {
-        localStorage.setItem('qs_company_holidays_2026', JSON.stringify(filtered));
-      } catch {}
-      return filtered;
-    });
+      if (onSaveAllCompanyHolidays) {
+        await onSaveAllCompanyHolidays(merged);
+      } else {
+        setLocalHolidays(merged);
+      }
+      setScannerModalOpen(false);
+      showSuccess(
+        language === 'TH'
+          ? `สแกนและปักหมุดวันหยุดบริษัทจำนวน ${selected.length} รายการลงบนตารางปฏิทินเรียบร้อยแล้ว!`
+          : `Successfully pinned ${selected.length} company holidays to the calendar grid!`
+      );
+    } catch (err: any) {
+      showError(
+        err?.message ||
+          (language === 'TH' ? 'ไม่สามารถบันทึกวันหยุดที่ปักหมุดได้' : 'Failed to save pinned holidays')
+      );
+    }
   };
 
   const activeYearMonths = useMemo(() => getMonthsForYear(selectedYear), [selectedYear]);
   const selectedMonth: MonthMeta = activeYearMonths[selectedMonthIndex] || activeYearMonths[0];
+  const yearCounts = useMemo(() => getYearlyCounts(selectedYear), [selectedYear]);
 
   // Scheduled Air Conditioner Cleaning Bookings mapped by YYYY-MM-DD
   const scheduledAcBookings = useMemo(() => {
     return (airConditionerBookings || []).filter(
-      (item) => item.status === 'scheduled' && Boolean(item.scheduledDateIso && /^\d{4}-\d{2}-\d{2}$/.test(item.scheduledDateIso))
+      (item) =>
+        item.status === 'scheduled' &&
+        Boolean(item.scheduledDateIso && /^\d{4}-\d{2}-\d{2}$/.test(item.scheduledDateIso))
     );
   }, [airConditionerBookings]);
 
@@ -424,17 +635,18 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       .sort((a, b) => (a.scheduledDateIso || '').localeCompare(b.scheduledDateIso || ''));
   }, [scheduledAcBookings, selectedYear, selectedMonth.monthNumber]);
 
-  // Holidays in the selected month (shown for 2026 calendar year)
-  const selectedMonthHolidays = useMemo(() => {
-    if (selectedYear !== 2026) return [];
-    return holidays.filter(h => h.month === selectedMonth.monthNumber);
-  }, [holidays, selectedMonth.monthNumber, selectedYear]);
+  const selectedMonthCompanyHolidays = useMemo(() => {
+    return yearCompanyHolidays.filter((h) => h.month === selectedMonth.monthNumber);
+  }, [yearCompanyHolidays, selectedMonth.monthNumber]);
 
-  // Navigate month
+  const selectedMonthThaiHolidays = useMemo(() => {
+    return nonOverlappingThaiHolidays.filter((th) => th.month === selectedMonth.monthNumber);
+  }, [nonOverlappingThaiHolidays, selectedMonth.monthNumber]);
+
   const handlePrevMonth = () => {
     if (selectedMonthIndex > 0) {
       setSelectedMonthIndex(selectedMonthIndex - 1);
-    } else if (selectedYear > 2025) {
+    } else if (selectedYear > minSelectableYear) {
       setSelectedYear((y) => y - 1);
       setSelectedMonthIndex(11);
     } else {
@@ -445,7 +657,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const handleNextMonth = () => {
     if (selectedMonthIndex < 11) {
       setSelectedMonthIndex(selectedMonthIndex + 1);
-    } else if (selectedYear < 2030) {
+    } else if (selectedYear < maxSelectableYear) {
       setSelectedYear((y) => y + 1);
       setSelectedMonthIndex(0);
     } else {
@@ -459,32 +671,37 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     setViewMode('monthly');
   };
 
-  // Helper to render days grid for any given month
   const renderMonthDaysGrid = (month: MonthMeta, isCompact = false) => {
     const cells = [];
 
-    // Blank cells before month start
     for (let i = 0; i < month.startDayOfWeek; i++) {
       cells.push(
-        <div 
-          key={`blank-${month.monthNumber}-${i}`} 
-          className={`${isCompact ? 'h-6 text-[10px]' : 'h-16 sm:h-20 p-1.5'} border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40`}
+        <div
+          key={`blank-${month.monthNumber}-${i}`}
+          className={`${
+            isCompact ? 'h-6 text-[10px]' : 'h-16 sm:h-20 p-1.5'
+          } border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40`}
         />
       );
     }
 
-    // Days in the month
     for (let day = 1; day <= month.daysCount; day++) {
-      const holiday = selectedYear === 2026
-        ? holidays.find(h => h.month === month.monthNumber && h.date === day)
+      const companyHoliday = yearCompanyHolidays.find(
+        (h) => h.month === month.monthNumber && h.date === day
+      );
+      const thaiHoliday: ThaiPublicHoliday | undefined = !companyHoliday
+        ? nonOverlappingThaiHolidays.find(
+            (th) => th.month === month.monthNumber && th.date === day
+          )
         : undefined;
+
       const isToday =
         selectedYear === currentYear &&
         month.monthIndex === currentMonthIndex &&
         day === currentDay;
       const dayOfWeek = (month.startDayOfWeek + day - 1) % 7;
       const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-      const isPinned = (holiday as { isPinnedCustom?: boolean })?.isPinnedCustom;
+      const isPinned = Boolean(companyHoliday?.isPinnedCustom);
 
       const dayIso = `${selectedYear}-${String(month.monthNumber).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       const acOnDay = acBookingsByIsoDate.get(dayIso) || [];
@@ -493,43 +710,71 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         const d = getDaysUntilDate(a.scheduledDateIso);
         return d !== null && d >= 0 && d <= 2;
       });
-      const acTooltip = hasAcBooking
-        ? acOnDay
-            .map((a) => `${language === 'TH' ? 'ล้างแอร์' : 'AC Cleaning'}: ${language === 'TH' ? a.roomTh : a.roomEn} (${a.company})`)
-            .join('\n')
-        : undefined;
+
+      const cellTooltips: string[] = [];
+      if (companyHoliday) {
+        cellTooltips.push(
+          `${language === 'TH' ? 'วันหยุดบริษัท' : 'Company Holiday'}: ${
+            language === 'TH' ? companyHoliday.occasionTh : companyHoliday.occasionEn
+          }`
+        );
+      } else if (thaiHoliday) {
+        cellTooltips.push(
+          `${language === 'TH' ? 'วันหยุดไทย' : 'Thai Public Holiday'}: ${
+            language === 'TH' ? thaiHoliday.occasionTh : thaiHoliday.occasionEn
+          }`
+        );
+      }
+      if (hasAcBooking) {
+        acOnDay.forEach((a) => {
+          cellTooltips.push(
+            `${language === 'TH' ? 'ล้างแอร์' : 'AC Cleaning'}: ${
+              language === 'TH' ? a.roomTh : a.roomEn
+            } (${a.company})`
+          );
+        });
+      }
 
       cells.push(
         <div
           key={`day-${month.monthNumber}-${day}`}
-          title={acTooltip}
+          title={cellTooltips.length > 0 ? cellTooltips.join('\n') : undefined}
           className={`
             relative border transition-all flex flex-col justify-between
-            ${isCompact 
-              ? 'h-7 text-[11px] items-center justify-center font-mono' 
-              : 'min-h-[70px] sm:min-h-[85px] p-2'}
-            ${holiday 
-              ? isPinned
-                ? 'bg-rose-50/90 dark:bg-rose-950/60 border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200 font-bold ring-1 ring-rose-400 dark:ring-rose-700'
-                : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900/60 text-rose-800 dark:text-rose-300 font-bold' 
-              : hasAcBooking
-              ? isAcDueSoon
-                ? 'bg-amber-50/80 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 font-bold ring-1 ring-amber-400 dark:ring-amber-600'
-                : 'bg-cyan-50/80 dark:bg-cyan-950/40 border-cyan-300 dark:border-cyan-800 text-cyan-900 dark:text-cyan-200 font-semibold'
-              : isToday 
-              ? 'bg-blue-50/90 dark:bg-blue-950/50 border-[#1E60D5] dark:border-blue-500 text-[#1E60D5] dark:text-blue-300 font-bold ring-2 ring-blue-300 dark:ring-blue-700' 
-              : isWeekend 
-              ? 'bg-amber-50/40 dark:bg-amber-950/20 border-amber-100 dark:border-amber-900/40 text-amber-800 dark:text-amber-300' 
-              : 'bg-white dark:bg-slate-900 border-slate-100 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60'}
+            ${
+              isCompact
+                ? 'h-7 text-[11px] items-center justify-center font-mono'
+                : 'min-h-[70px] sm:min-h-[85px] p-2'
+            }
+            ${
+              companyHoliday
+                ? isPinned
+                  ? 'bg-rose-50/90 dark:bg-rose-950/60 border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200 font-bold ring-1 ring-rose-400 dark:ring-rose-700'
+                  : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900/60 text-rose-800 dark:text-rose-300 font-bold'
+                : thaiHoliday
+                ? 'bg-violet-50/90 dark:bg-violet-950/40 border-violet-200 dark:border-violet-800/70 text-violet-900 dark:text-violet-200 font-semibold'
+                : hasAcBooking
+                ? isAcDueSoon
+                  ? 'bg-amber-50/80 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 font-bold ring-1 ring-amber-400 dark:ring-amber-600'
+                  : 'bg-cyan-50/80 dark:bg-cyan-950/40 border-cyan-300 dark:border-cyan-800 text-cyan-900 dark:text-cyan-200 font-semibold'
+                : isToday
+                ? 'bg-blue-50/90 dark:bg-blue-950/50 border-[#1E60D5] dark:border-blue-500 text-[#1E60D5] dark:text-blue-300 font-bold ring-2 ring-blue-300 dark:ring-blue-700'
+                : isWeekend
+                ? 'bg-amber-50/40 dark:bg-amber-950/20 border-amber-100 dark:border-amber-900/40 text-amber-800 dark:text-amber-300'
+                : 'bg-white dark:bg-slate-900 border-slate-100 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+            }
           `}
         >
           <div className={`flex items-center justify-between w-full ${isCompact ? 'justify-center' : ''}`}>
-            <span className={`
+            <span
+              className={`
               ${isCompact ? '' : 'text-sm font-semibold'}
-              ${holiday ? 'text-rose-700 dark:text-rose-300 font-extrabold' : ''}
-              ${!holiday && hasAcBooking ? 'text-cyan-800 dark:text-cyan-200 font-extrabold' : ''}
+              ${companyHoliday ? 'text-rose-700 dark:text-rose-300 font-extrabold' : ''}
+              ${thaiHoliday ? 'text-violet-700 dark:text-violet-300 font-extrabold' : ''}
+              ${!companyHoliday && !thaiHoliday && hasAcBooking ? 'text-cyan-800 dark:text-cyan-200 font-extrabold' : ''}
               ${isToday ? 'px-1.5 py-0.2 rounded bg-[#1E60D5] dark:bg-blue-600 text-white text-xs font-bold' : ''}
-            `}>
+            `}
+            >
               {day}
             </span>
 
@@ -537,32 +782,47 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400" />
             )}
 
-            {!isCompact && holiday && (
-              <span className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded flex items-center gap-0.5 ${
-                isPinned 
-                  ? 'bg-rose-600 dark:bg-rose-700 text-white shadow-2xs' 
-                  : 'bg-rose-600 dark:bg-rose-700 text-white'
-              }`}>
+            {!isCompact && companyHoliday && (
+              <span
+                className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded flex items-center gap-0.5 ${
+                  isPinned
+                    ? 'bg-rose-600 dark:bg-rose-700 text-white shadow-2xs'
+                    : 'bg-rose-600 dark:bg-rose-700 text-white'
+                }`}
+              >
                 {isPinned && <Pin className="w-2.5 h-2.5 shrink-0" />}
-                <span>Holiday</span>
+                <span>{language === 'TH' ? 'หยุดบริษัท' : 'Holiday'}</span>
               </span>
             )}
 
-            {!isCompact && !holiday && hasAcBooking && (
-              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 ${
-                isAcDueSoon
-                  ? 'bg-amber-600 text-white'
-                  : 'bg-cyan-600 dark:bg-cyan-700 text-white'
-              }`}>
+            {!isCompact && thaiHoliday && (
+              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-violet-600 dark:bg-violet-700 text-white flex items-center gap-0.5">
+                <Flag className="w-2.5 h-2.5 shrink-0" />
+                <span>{language === 'TH' ? 'วันหยุดไทย' : 'TH'}</span>
+              </span>
+            )}
+
+            {!isCompact && !companyHoliday && !thaiHoliday && hasAcBooking && (
+              <span
+                className={`text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 ${
+                  isAcDueSoon ? 'bg-amber-600 text-white' : 'bg-cyan-600 dark:bg-cyan-700 text-white'
+                }`}
+              >
                 <AirVent className="w-2.5 h-2.5 shrink-0" />
                 <span>AC</span>
               </span>
             )}
           </div>
 
-          {!isCompact && holiday && (
+          {!isCompact && companyHoliday && (
             <div className="mt-1 text-[10px] text-rose-700 dark:text-rose-300 font-medium line-clamp-2 leading-tight">
-              {language === 'TH' ? holiday.occasionTh : holiday.occasionEn}
+              {language === 'TH' ? companyHoliday.occasionTh : companyHoliday.occasionEn}
+            </div>
+          )}
+
+          {!isCompact && thaiHoliday && (
+            <div className="mt-1 text-[10px] text-violet-700 dark:text-violet-300 font-medium line-clamp-2 leading-tight">
+              {language === 'TH' ? thaiHoliday.occasionTh : thaiHoliday.occasionEn}
             </div>
           )}
 
@@ -595,11 +855,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     <div className="space-y-6 animate-in fade-in max-w-7xl mx-auto pb-12">
       {/* 1. Official Document Header Card */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-xs relative overflow-hidden">
-        {/* Decorative Top Accent */}
         <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-blue-600 via-[#1E60D5] to-indigo-600"></div>
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          {/* Company Branding (ปิดการแสดงโลโก้ตามคำขอของผู้ใช้) */}
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight">
@@ -613,34 +871,68 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               {COMPANY_INFO.nameEn}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              {language === 'TH' 
-                ? 'ปฏิทินวันหยุดและวันทำงานประจำปี 2026 พร้อมระบบปักหมุดวันหยุดองค์กร' 
-                : 'Official Corporate Calendar 2026 with Company Holidays Pinning'}
+              {language === 'TH'
+                ? `ปฏิทินวันหยุดไทยและวันหยุดบริษัทประจำปี ${selectedYear} (จัดการวันหยุดองค์กรและซิงค์ทุกเครื่องอัตโนมัติ)`
+                : `Corporate Calendar ${selectedYear} with Real Thai Public Holidays & Synced Company Holiday Management`}
             </p>
           </div>
 
-          {/* Calendar Title & Stats */}
+          {/* Calendar Title, Year Switcher & Stats */}
           <div className="flex flex-col lg:items-end justify-center">
-            <div className="text-2xl sm:text-3xl font-extrabold tracking-wider text-slate-900 dark:text-white font-mono">
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-blue-400 dark:to-indigo-400">
-                CALENDAR 2026
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedYear((y) => Math.max(minSelectableYear, y - 1))}
+                disabled={selectedYear <= minSelectableYear}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                title={language === 'TH' ? 'ปีก่อนหน้า' : 'Previous Year'}
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <div className="text-2xl sm:text-3xl font-extrabold tracking-wider text-slate-900 dark:text-white font-mono">
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-blue-400 dark:to-indigo-400">
+                  CALENDAR {selectedYear}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedYear((y) => Math.min(maxSelectableYear, y + 1))}
+                disabled={selectedYear >= maxSelectableYear}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                title={language === 'TH' ? 'ปีถัดไป' : 'Next Year'}
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              <select
+                aria-label={language === 'TH' ? 'เลือกปีปฏิทิน' : 'Select calendar year'}
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(Number(e.target.value))}
+                className="ml-1 text-xs font-mono font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-blue-300 dark:hover:border-blue-500 px-2.5 py-1.5 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#1E60D5] cursor-pointer"
+              >
+                {selectableYears.map((y) => (
+                  <option key={y} value={y}>
+                    {y} (พ.ศ. {y + 543})
+                  </option>
+                ))}
+              </select>
             </div>
-            <div className="flex items-center gap-2 mt-1">
+            <div className="flex flex-wrap items-center gap-2 mt-1.5">
               <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60">
-                {holidays.length} {language === 'TH' ? 'วันหยุดบริษัท' : 'Holidays'}
+                {yearCompanyHolidays.length} {language === 'TH' ? 'วันหยุดบริษัท' : 'Company'}
+              </span>
+              <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/60">
+                {nonOverlappingThaiHolidays.length} {language === 'TH' ? 'วันหยุดไทย (ไม่ซ้ำ)' : 'Thai Holidays'}
               </span>
               <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">
-                &bull; พ.ศ. 2569
+                &bull; พ.ศ. {selectedYear + 543}
               </span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* 2. Controls & View Switcher Bar (Image View completely removed) */}
+      {/* 2. Controls & View Switcher Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-3.5 rounded-2xl shadow-xs">
-        {/* Month Navigation & Clickable Month Popover Trigger */}
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -651,7 +943,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <ChevronLeft className="w-4 h-4" />
           </button>
 
-          {/* Clickable Month Indicator button */}
           <button
             type="button"
             onClick={() => setMonthPickerOpen(true)}
@@ -687,7 +978,19 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <ChevronRight className="w-4 h-4" />
           </button>
 
-          {/* Jump to current month button */}
+          <select
+            aria-label={language === 'TH' ? 'เลือกปีที่ต้องการดู' : 'Select Year'}
+            value={selectedYear}
+            onChange={(e) => setSelectedYear(Number(e.target.value))}
+            className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 hover:border-blue-300 dark:hover:border-blue-500 text-xs font-mono font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#1E60D5] transition-all shadow-2xs cursor-pointer"
+          >
+            {selectableYears.map((y) => (
+              <option key={y} value={y}>
+                {language === 'TH' ? `ปี ${y} (พ.ศ. ${y + 543})` : `Year ${y}`}
+              </option>
+            ))}
+          </select>
+
           {(selectedYear !== currentYear || selectedMonthIndex !== currentMonthIndex) && (
             <button
               type="button"
@@ -699,7 +1002,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           )}
         </div>
 
-        {/* View Mode Toggle (Monthly Focus vs Full 12-Month Overview) */}
+        {/* View Mode & Admin Actions */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
             <button
@@ -729,9 +1032,18 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             </button>
           </div>
 
-          {/* User Request 2.1: Admin Upload & Scan Calendar Document / Image to Pin Holidays */}
           {isAdmin && (
             <>
+              <button
+                type="button"
+                onClick={() => openCreateHolidayModal()}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer whitespace-nowrap"
+                title={language === 'TH' ? 'เพิ่มวันหยุดองค์กรใหม่ในเว็บนี้' : 'Add new company holiday'}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{language === 'TH' ? 'เพิ่มวันหยุดองค์กร' : 'Add Holiday'}</span>
+              </button>
+
               <input
                 type="file"
                 ref={fileInputRef}
@@ -742,8 +1054,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               <button
                 type="button"
                 onClick={handleTriggerUpload}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1E60D5] hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
-                title={language === 'TH' ? 'อัปโหลดไฟล์รูปภาพหรือเอกสารปฏิทินเพื่อสแกนและปักหมุดวันหยุด' : 'Upload calendar document to scan & pin holidays'}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1E60D5] hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer whitespace-nowrap"
+                title={
+                  language === 'TH'
+                    ? 'อัปโหลดไฟล์รูปภาพหรือเอกสารปฏิทินเพื่อสแกนและปักหมุดวันหยุด'
+                    : 'Upload calendar document to scan & pin holidays'
+                }
               >
                 <ScanLine className="w-3.5 h-3.5" />
                 <span>{language === 'TH' ? 'สแกน & ปักหมุดวันหยุดจากไฟล์' : 'Scan & Pin Holidays'}</span>
@@ -771,7 +1087,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
       </div>
 
-      {/* Upload Success or Error Notices */}
+      {/* Notices */}
       {uploadSuccessNotice && (
         <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-semibold flex items-center justify-between animate-in fade-in">
           <div className="flex items-center gap-2">
@@ -780,11 +1096,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
           <button
             type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setUploadSuccessNotice(null);
-            }}
+            onClick={() => setUploadSuccessNotice(null)}
             className="p-1 text-emerald-600 hover:text-emerald-800 cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -800,11 +1112,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
           <button
             type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setUploadErrorNotice(null);
-            }}
+            onClick={() => setUploadErrorNotice(null)}
             className="p-1 text-rose-600 hover:text-rose-800 cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -812,11 +1120,220 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
       )}
 
-      {/* 3. Scanner & Holiday Pinning Modal (User Request 2.1) */}
+      {/* 3. Add / Edit Company Holiday Modal (Admin) */}
+      {holidayModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in"
+          onClick={() => setHolidayModalOpen(false)}
+        >
+          <div
+            className="relative w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-800/50">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                  <CalendarIcon className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                    {editingHoliday
+                      ? language === 'TH'
+                        ? 'แก้ไขวันหยุดองค์กร'
+                        : 'Edit Company Holiday'
+                      : language === 'TH'
+                      ? 'เพิ่มวันหยุดองค์กรใหม่'
+                      : 'Add Company Holiday'}
+                  </h4>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {language === 'TH'
+                      ? 'บันทึกขึ้นเซิร์ฟเวอร์กลางและแสดงผลทุกเครื่องอัตโนมัติ (ไม่ทับซ้ำกับวันหยุดไทย)'
+                      : 'Saved centrally and synced across all machines'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHolidayModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitHolidayForm} className="p-5 space-y-4">
+              {holidayFormError && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-300 text-xs flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{holidayFormError}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    {language === 'TH' ? 'ปี (ค.ศ.)' : 'Year'}
+                  </label>
+                  <select
+                    value={formHolidayYear}
+                    onChange={(e) => {
+                      const nextY = Number(e.target.value);
+                      setFormHolidayYear(nextY);
+                      const maxD = getDaysInMonth(nextY, formHolidayMonth);
+                      if (formHolidayDate > maxD) setFormHolidayDate(maxD);
+                    }}
+                    className="w-full text-xs font-mono rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E60D5]"
+                  >
+                    {selectableYears.map((y) => (
+                      <option key={y} value={y}>
+                        {y} ({y + 543})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    {language === 'TH' ? 'เดือน' : 'Month'}
+                  </label>
+                  <select
+                    value={formHolidayMonth}
+                    onChange={(e) => {
+                      const nextM = Number(e.target.value);
+                      setFormHolidayMonth(nextM);
+                      const maxD = getDaysInMonth(formHolidayYear, nextM);
+                      if (formHolidayDate > maxD) setFormHolidayDate(maxD);
+                    }}
+                    className="w-full text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E60D5]"
+                  >
+                    {MONTHS_2026.map((m) => (
+                      <option key={m.monthNumber} value={m.monthNumber}>
+                        {m.monthNumber}. {language === 'TH' ? m.nameTh : m.nameEn}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    {language === 'TH' ? 'วันที่' : 'Day'}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={maxDaysForFormMonth}
+                    value={formHolidayDate}
+                    onChange={(e) => {
+                      const val = Math.max(1, Math.min(maxDaysForFormMonth, Number(e.target.value) || 1));
+                      setFormHolidayDate(val);
+                    }}
+                    className="w-full text-xs font-mono rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E60D5]"
+                  />
+                </div>
+              </div>
+
+              {/* Live Overlap Detection */}
+              {formOverlapHoliday && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    {language === 'TH'
+                      ? `ไม่สามารถเลือกวันนี้ได้ เนื่องจากมีวันหยุดองค์กร "${formOverlapHoliday.occasionTh}" อยู่แล้ว`
+                      : `Date conflict: "${formOverlapHoliday.occasionEn}" already occupies this date.`}
+                  </span>
+                </div>
+              )}
+
+              {/* Helpful Thai Public Holiday Match Hint */}
+              {!formOverlapHoliday && formMatchingThaiHoliday && (
+                <div className="p-3 rounded-xl bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800/70 text-violet-900 dark:text-violet-200 text-xs flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold">
+                      {language === 'TH' ? 'ตรงกับวันหยุดไทย:' : 'Matches Thai Holiday:'}{' '}
+                      {formMatchingThaiHoliday.occasionTh}
+                    </div>
+                    <div className="text-[11px] opacity-80">
+                      {language === 'TH'
+                        ? 'หากบันทึกเป็นวันหยุดบริษัท ระบบจะไม่แสดงซ้อนทับซ้ำกับวันหยุดไทย'
+                        : 'Saving as company holiday automatically replaces the Thai holiday badge on this day.'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormHolidayOccasionTh(formMatchingThaiHoliday.occasionTh);
+                      setFormHolidayOccasionEn(formMatchingThaiHoliday.occasionEn);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                  >
+                    {language === 'TH' ? 'ใช้ชื่อนี้' : 'Use Name'}
+                  </button>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  {language === 'TH' ? 'ชื่อวันหยุด (ภาษาไทย) *' : 'Holiday Name (Thai) *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={formHolidayOccasionTh}
+                  onChange={(e) => setFormHolidayOccasionTh(e.target.value)}
+                  placeholder={language === 'TH' ? 'เช่น วันปิยมหาราช / วันหยุดพิเศษบริษัท' : 'e.g. Chulalongkorn Day'}
+                  className="w-full text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E60D5]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {language === 'TH' ? 'ชื่อวันหยุด (ภาษาอังกฤษ - ถ้ามี)' : 'Holiday Name (English)'}
+                </label>
+                <input
+                  type="text"
+                  value={formHolidayOccasionEn}
+                  onChange={(e) => setFormHolidayOccasionEn(e.target.value)}
+                  placeholder="e.g. Special Company Holiday"
+                  className="w-full text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E60D5]"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  disabled={isSavingHoliday}
+                  onClick={() => setHolidayModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  {language === 'TH' ? 'ยกเลิก' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingHoliday || Boolean(formOverlapHoliday)}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs cursor-pointer"
+                >
+                  {isSavingHoliday
+                    ? language === 'TH'
+                      ? 'กำลังบันทึก...'
+                      : 'Saving...'
+                    : editingHoliday
+                    ? language === 'TH'
+                      ? 'บันทึกการแก้ไข'
+                      : 'Save Changes'
+                    : language === 'TH'
+                    ? 'เพิ่มวันหยุดองค์กร'
+                    : 'Add Company Holiday'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 4. Scanner & Holiday Pinning Modal */}
       {scannerModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
           <div className="relative w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 shadow-2xl overflow-hidden">
-            {/* Modal Header */}
             <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-800/60">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-[#1E60D5] dark:text-blue-400">
@@ -830,26 +1347,21 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     </span>
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {language === 'TH' 
-                      ? `ไฟล์: ${scannedFileName || 'เอกสารปฏิทิน'} • สแกนและปักหมุดวันหยุดลงบนตารางปฏิทินโดยตรง`
-                      : `File: ${scannedFileName} • Scan and pin holidays directly to calendar grid`}
+                    {language === 'TH'
+                      ? `ไฟล์: ${scannedFileName || 'เอกสารปฏิทิน'} • ปักหมุดเข้าปฏิทินปี ${selectedYear}`
+                      : `File: ${scannedFileName} • Pin to ${selectedYear} calendar`}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setScannerModalOpen(false);
-                }}
+                onClick={() => setScannerModalOpen(false)}
                 className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Modal Body */}
             <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
               {isScanning ? (
                 <div className="py-12 flex flex-col items-center justify-center text-center space-y-3">
@@ -861,17 +1373,22 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       {language === 'TH' ? 'กำลังสแกนและวิเคราะห์วันหยุดจากเอกสาร...' : 'Scanning & analyzing holidays from document...'}
                     </h4>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      {language === 'TH' ? 'ตรวจจับตารางวันหยุด, วันที่, และโอกาสสำคัญประจำปี 2026' : 'Extracting holiday dates and corporate occasions'}
+                      {language === 'TH'
+                        ? `ตรวจจับตารางวันหยุด, วันที่, และโอกาสสำคัญประจำปี ${selectedYear}`
+                        : `Extracting holiday dates and corporate occasions for ${selectedYear}`}
                     </p>
                   </div>
                 </div>
               ) : (
                 <>
-                  {/* File preview summary */}
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs">
                     <div className="flex items-center gap-2.5">
-                      {scannedFilePreview ? (
-                        <img src={scannedFilePreview} alt="Preview" className="w-9 h-9 object-cover rounded-lg border border-slate-200 dark:border-slate-700" />
+                      {scannedFilePreview && scannedFilePreview.startsWith('data:image/') ? (
+                        <img
+                          src={scannedFilePreview}
+                          alt="Preview"
+                          className="w-9 h-9 object-cover rounded-lg border border-slate-200 dark:border-slate-700"
+                        />
                       ) : (
                         <FileText className="w-6 h-6 text-blue-500" />
                       )}
@@ -879,7 +1396,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         <div className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-xs">{scannedFileName}</div>
                         <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
                           <CheckCircle2 className="w-3 h-3" />
-                          <span>{language === 'TH' ? `สแกนพบ ${scannedCandidates.length} วันหยุดที่แนะนำ` : `Detected ${scannedCandidates.length} candidate holidays`}</span>
+                          <span>
+                            {language === 'TH'
+                              ? `สแกนพบ ${scannedCandidates.length} วันหยุดที่แนะนำ`
+                              : `Detected ${scannedCandidates.length} candidate holidays`}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -888,28 +1409,28 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     </span>
                   </div>
 
-                  {/* Scanned Candidates List */}
                   <div>
                     <div className="text-xs font-bold text-slate-900 dark:text-white mb-2 flex items-center justify-between">
                       <span>{language === 'TH' ? 'เลือกวันหยุดที่ต้องการปักหมุดลงปฏิทิน:' : 'Select holidays to pin to calendar:'}</span>
                       <span className="text-[11px] text-slate-400 dark:text-slate-500 font-normal">
-                        ({scannedCandidates.filter(c => c.selected).length}/{scannedCandidates.length} {language === 'TH' ? 'เลือกแล้ว' : 'selected'})
+                        ({scannedCandidates.filter((c) => c.selected).length}/{scannedCandidates.length}{' '}
+                        {language === 'TH' ? 'เลือกแล้ว' : 'selected'})
                       </span>
                     </div>
 
                     <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                       {scannedCandidates.map((cand) => (
-                        <div 
+                        <div
                           key={cand.id}
                           onClick={() => handleToggleCandidate(cand.id)}
                           className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
-                            cand.selected 
-                              ? 'bg-rose-50/70 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 shadow-2xs' 
+                            cand.selected
+                              ? 'bg-rose-50/70 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 shadow-2xs'
                               : 'bg-white dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 opacity-60'
                           }`}
                         >
                           <div className="flex items-center gap-3">
-                            <input 
+                            <input
                               type="checkbox"
                               checked={cand.selected}
                               onChange={() => handleToggleCandidate(cand.id)}
@@ -920,9 +1441,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                               <span className="text-sm leading-none mt-0.5">{cand.date}</span>
                             </div>
                             <div>
-                              <div className="text-xs font-bold text-slate-900 dark:text-white">
-                                {cand.occasionTh}
-                              </div>
+                              <div className="text-xs font-bold text-slate-900 dark:text-white">{cand.occasionTh}</div>
                               <div className="text-[11px] text-slate-500 dark:text-slate-400">
                                 {language === 'TH' ? `วัน${cand.dayOfWeekTh}` : cand.dayOfWeek} &bull; {cand.occasionEn}
                               </div>
@@ -930,15 +1449,17 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           </div>
 
                           <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-200 font-bold shrink-0">
-                            📌 Pin
+                            ปักหมุด
                           </span>
                         </div>
                       ))}
                     </div>
                   </div>
 
-                  {/* Add additional custom date form */}
-                  <form onSubmit={handleAddCustomCandidate} className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2.5">
+                  <form
+                    onSubmit={handleAddCustomCandidate}
+                    className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2.5"
+                  >
                     <div className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                       <Plus className="w-3.5 h-3.5 text-[#1E60D5]" />
                       <span>{language === 'TH' ? 'เพิ่มวันหยุดบริษัทอื่นๆ เพิ่มเติมด้วยตนเอง' : 'Add custom holiday manually'}</span>
@@ -952,7 +1473,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           onChange={(e) => setNewHolidayMonth(Number(e.target.value))}
                           className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-1.5 text-xs text-slate-800 dark:text-slate-100"
                         >
-                          {MONTHS_2026.map(m => (
+                          {MONTHS_2026.map((m) => (
                             <option key={m.monthNumber} value={m.monthNumber}>
                               {m.monthNumber}. {m.nameTh} ({m.nameEn})
                             </option>
@@ -996,7 +1517,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               )}
             </div>
 
-            {/* Modal Footer */}
             <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/60 dark:bg-slate-800/40">
               <button
                 type="button"
@@ -1020,58 +1540,74 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
       )}
 
-      {/* 4. Month Picker Pop-up Modal */}
+      {/* 5. Month Picker Pop-up Modal */}
       {monthPickerOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
           <div className="relative w-full max-w-xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 text-slate-800 dark:text-slate-100 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <CalendarIcon className="w-4 h-4 text-[#1E60D5] dark:text-blue-400" />
-                  <span>{language === 'TH' ? 'เลือกเดือนที่ต้องการดู (ปี 2026 / 2569)' : 'Select Month to View (2026)'}</span>
+                  <span>
+                    {language === 'TH'
+                      ? `เลือกเดือนที่ต้องการดู (ปี ${selectedYear} / ${selectedYear + 543})`
+                      : `Select Month to View (${selectedYear})`}
+                  </span>
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {language === 'TH' ? 'คลิกที่เดือนที่ต้องการเพื่อดูปฏิทินและวันหยุดประจำเดือน' : 'Choose a month to jump to its calendar schedule'}
+                  {language === 'TH'
+                    ? 'เปลี่ยนปีหรือคลิกที่เดือนที่ต้องการเพื่อดูปฏิทิน วันหยุดไทย และวันหยุดบริษัทประจำเดือน'
+                    : 'Switch year or choose a month to jump to its calendar schedule'}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setMonthPickerOpen(false);
-                }}
-                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                <select
+                  aria-label={language === 'TH' ? 'เลือกปีในหน้าต่างเลือกเดือน' : 'Select year in month picker'}
+                  value={selectedYear}
+                  onChange={(e) => setSelectedYear(Number(e.target.value))}
+                  className="text-xs font-mono font-bold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#1E60D5] cursor-pointer"
+                >
+                  {selectableYears.map((y) => (
+                    <option key={y} value={y}>
+                      {y} (พ.ศ. {y + 543})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setMonthPickerOpen(false)}
+                  className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
-            {/* 12 Months Grid: 3 columns x 4 rows */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {MONTHS_2026.map((m) => {
+              {activeYearMonths.map((m) => {
                 const isSelected = selectedMonthIndex === m.monthIndex;
-                const isCurrent = currentMonthIndex === m.monthIndex;
-                const holidaysInM = holidays.filter(h => h.month === m.monthNumber);
+                const isCurrent = selectedYear === currentYear && currentMonthIndex === m.monthIndex;
+                const companyInM = yearCompanyHolidays.filter((h) => h.month === m.monthNumber);
+                const thaiInM = nonOverlappingThaiHolidays.filter((th) => th.month === m.monthNumber);
 
                 return (
                   <button
                     key={m.monthNumber}
                     type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
+                    onClick={() => {
                       setSelectedMonthIndex(m.monthIndex);
                       setViewMode('monthly');
                       setMonthPickerOpen(false);
                     }}
                     className={`
                       p-3 rounded-xl border text-left transition-all flex flex-col justify-between group cursor-pointer
-                      ${isSelected
-                        ? 'bg-blue-50 dark:bg-blue-950/60 border-[#1E60D5] dark:border-blue-500 text-[#1E60D5] dark:text-blue-300 ring-2 ring-blue-200 dark:ring-blue-800 shadow-xs'
-                        : isCurrent
-                        ? 'bg-white dark:bg-slate-800 border-blue-200 dark:border-blue-700 hover:border-[#1E60D5]'
-                        : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-100/70 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200'}
+                      ${
+                        isSelected
+                          ? 'bg-blue-50 dark:bg-blue-950/60 border-[#1E60D5] dark:border-blue-500 text-[#1E60D5] dark:text-blue-300 ring-2 ring-blue-200 dark:ring-blue-800 shadow-xs'
+                          : isCurrent
+                          ? 'bg-white dark:bg-slate-800 border-blue-200 dark:border-blue-700 hover:border-[#1E60D5]'
+                          : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-100/70 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200'
+                      }
                     `}
                   >
                     <div className="flex items-center justify-between w-full mb-1">
@@ -1092,15 +1628,23 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       {language === 'TH' ? m.nameEn : m.nameTh}
                     </div>
 
-                    <div className="mt-2 pt-1.5 border-t border-slate-200/80 dark:border-slate-700 flex items-center justify-between text-[10px]">
+                    <div className="mt-2 pt-1.5 border-t border-slate-200/80 dark:border-slate-700 flex items-center justify-between gap-1 text-[10px]">
                       <span className="text-slate-500 dark:text-slate-400">{m.daysCount} วัน</span>
-                      {holidaysInM.length > 0 ? (
-                        <span className="px-1.5 py-0.2 rounded font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60">
-                          วันหยุด {holidaysInM.length} วัน
-                        </span>
-                      ) : (
-                        <span className="text-slate-400 dark:text-slate-500">ไม่มีวันหยุด</span>
-                      )}
+                      <div className="flex items-center gap-1">
+                        {companyInM.length > 0 && (
+                          <span className="px-1.5 py-0.2 rounded font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60">
+                            บริษัท {companyInM.length}
+                          </span>
+                        )}
+                        {thaiInM.length > 0 && (
+                          <span className="px-1.5 py-0.2 rounded font-bold bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/60">
+                            ไทย {thaiInM.length}
+                          </span>
+                        )}
+                        {companyInM.length === 0 && thaiInM.length === 0 && (
+                          <span className="text-slate-400 dark:text-slate-500">ไม่มีวันหยุด</span>
+                        )}
+                      </div>
                     </div>
                   </button>
                 );
@@ -1110,24 +1654,19 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <div className="pt-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 border-t border-slate-100 dark:border-slate-800">
               <button
                 type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
+                onClick={() => {
+                  setSelectedYear(currentYear);
                   setSelectedMonthIndex(currentMonthIndex);
                   setViewMode('monthly');
                   setMonthPickerOpen(false);
                 }}
                 className="text-[#1E60D5] dark:text-blue-400 hover:underline font-semibold cursor-pointer"
               >
-                &larr; {language === 'TH' ? 'ไปยังเดือนปัจจุบัน (ตุลาคม)' : 'Jump to Current Month (October)'}
+                &larr; {language === 'TH' ? 'ไปยังเดือนปัจจุบัน' : 'Jump to Current Month'}
               </button>
               <button
                 type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setMonthPickerOpen(false);
-                }}
+                onClick={() => setMonthPickerOpen(false)}
                 className="px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium transition-colors cursor-pointer"
               >
                 {language === 'TH' ? 'ปิด' : 'Close'}
@@ -1137,13 +1676,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
       )}
 
-      {/* 5. VIEW A: MONTHLY FOCUS VIEW */}
+      {/* 6. VIEW A: MONTHLY FOCUS VIEW */}
       {viewMode === 'monthly' && (
         <div className="space-y-6">
-          {/* Main Month Calendar Card */}
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-xs">
-            {/* Table Header */}
-            <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900/60">
+            <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-900/60">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/60 flex items-center justify-center font-bold font-mono text-[#1E60D5] dark:text-blue-400 text-lg">
                   {selectedMonth.monthNumber}
@@ -1151,40 +1688,54 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 <div>
                   <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <span>{language === 'TH' ? selectedMonth.nameTh : selectedMonth.nameEn}</span>
-                    <span className="text-slate-400 dark:text-slate-500 font-mono">/ {language === 'TH' ? selectedMonth.nameEn : selectedMonth.nameTh}</span>
+                    <span className="text-slate-400 dark:text-slate-500 font-mono">
+                      / {language === 'TH' ? selectedMonth.nameEn : selectedMonth.nameTh} {selectedYear}
+                    </span>
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {language === 'TH' 
-                      ? `มีทั้งหมด ${selectedMonth.daysCount} วัน • วันหยุดบริษัท ${selectedMonthHolidays.length} วัน`
-                      : `${selectedMonth.daysCount} Days Total • ${selectedMonthHolidays.length} Company Holidays`}
+                    {language === 'TH'
+                      ? `มีทั้งหมด ${selectedMonth.daysCount} วัน • วันหยุดบริษัท ${selectedMonthCompanyHolidays.length} วัน • วันหยุดไทย ${selectedMonthThaiHolidays.length} วัน`
+                      : `${selectedMonth.daysCount} Days • ${selectedMonthCompanyHolidays.length} Company Holidays • ${selectedMonthThaiHolidays.length} Thai Holidays`}
                   </p>
                 </div>
               </div>
 
               {/* Legend Badges */}
-              <div className="hidden sm:flex items-center gap-3 text-xs flex-wrap">
+              <div className="flex items-center gap-3 text-xs flex-wrap">
                 <div className="flex items-center gap-1.5">
                   <span className="w-3 h-3 rounded bg-rose-600 inline-block"></span>
-                  <span className="text-slate-600 dark:text-slate-300">{language === 'TH' ? 'วันหยุดบริษัท' : 'Company Holiday'}</span>
+                  <span className="text-slate-600 dark:text-slate-300">
+                    {language === 'TH' ? 'วันหยุดบริษัท' : 'Company Holiday'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded bg-violet-600 inline-block"></span>
+                  <span className="text-slate-600 dark:text-slate-300">
+                    {language === 'TH' ? 'วันหยุดไทย (หลัก)' : 'Thai Holiday'}
+                  </span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="w-3 h-3 rounded bg-cyan-600 inline-block"></span>
-                  <span className="text-slate-600 dark:text-slate-300">{language === 'TH' ? 'นัดล้างแอร์องค์กร' : 'AC Cleaning'}</span>
+                  <span className="text-slate-600 dark:text-slate-300">
+                    {language === 'TH' ? 'นัดล้างแอร์องค์กร' : 'AC Cleaning'}
+                  </span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="w-3 h-3 rounded bg-[#1E60D5] inline-block"></span>
-                  <span className="text-slate-600 dark:text-slate-300">{language === 'TH' ? 'วันนี้' : 'Today'}</span>
+                  <span className="text-slate-600 dark:text-slate-300">
+                    {language === 'TH' ? 'วันนี้' : 'Today'}
+                  </span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="w-3 h-3 rounded bg-amber-400 inline-block"></span>
-                  <span className="text-slate-600 dark:text-slate-300">{language === 'TH' ? 'เสาร์-อาทิตย์' : 'Weekend'}</span>
+                  <span className="text-slate-600 dark:text-slate-300">
+                    {language === 'TH' ? 'เสาร์-อาทิตย์' : 'Weekend'}
+                  </span>
                 </div>
               </div>
             </div>
 
-            {/* Calendar Table Grid */}
             <div className="p-4 sm:p-6">
-              {/* Day of week header row */}
               <div className="grid grid-cols-7 gap-1 text-center font-bold text-xs uppercase mb-1">
                 <div className="py-2.5 rounded-lg bg-amber-100 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 shadow-2xs">
                   Sun
@@ -1209,72 +1760,105 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 </div>
               </div>
 
-              {/* Days cells */}
-              <div className="grid grid-cols-7 gap-1">
-                {renderMonthDaysGrid(selectedMonth, false)}
-              </div>
+              <div className="grid grid-cols-7 gap-1">{renderMonthDaysGrid(selectedMonth, false)}</div>
             </div>
 
-            {/* Footer with Holidays in This Month */}
-            {selectedMonthHolidays.length > 0 ? (
+            {/* Footer Section A: Company Holidays in Selected Month */}
+            {selectedMonthCompanyHolidays.length > 0 ? (
               <div className="p-4 sm:p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60">
                 <div className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider mb-2.5 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-                    <span>{language === 'TH' ? `วันหยุดบริษัทในเดือน ${selectedMonth.nameTh}:` : `Company Holidays in ${selectedMonth.nameEn}:`}</span>
+                    <span>
+                      {language === 'TH'
+                        ? `วันหยุดบริษัทในเดือน ${selectedMonth.nameTh}:`
+                        : `Company Holidays in ${selectedMonth.nameEn}:`}
+                    </span>
                   </div>
                   <span className="text-[11px] font-mono font-bold text-rose-600 dark:text-rose-400">
-                    {selectedMonthHolidays.length} {language === 'TH' ? 'วัน' : 'days'}
+                    {selectedMonthCompanyHolidays.length} {language === 'TH' ? 'วัน' : 'days'}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                  {selectedMonthHolidays.map((holiday) => {
-                    const isPinned = (holiday as { isPinnedCustom?: boolean })?.isPinnedCustom;
+                  {selectedMonthCompanyHolidays.map((holiday) => {
+                    const dayMeta = getDayOfWeekMeta(holiday.year, holiday.month, holiday.date);
+                    const isPinned = Boolean(holiday.isPinnedCustom);
+                    const isConfirming = confirmDeleteId === holiday.id;
                     return (
-                      <div 
-                        key={holiday.no}
-                        className="p-3 rounded-xl bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-900/60 hover:border-rose-400 dark:hover:border-rose-500 flex items-center justify-between transition-colors shadow-2xs"
+                      <div
+                        key={holiday.id}
+                        className="p-3 rounded-xl bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-900/60 hover:border-rose-400 dark:hover:border-rose-500 flex flex-col gap-2 transition-colors shadow-2xs"
                       >
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-lg bg-rose-600 dark:bg-rose-700 text-white font-mono font-bold flex flex-col items-center justify-center shrink-0 shadow-2xs">
-                            <span className="text-[10px] uppercase">{holiday.monthNameEn}</span>
-                            <span className="text-base leading-none">{holiday.date}</span>
-                          </div>
-                          <div>
-                            <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                              <span>{language === 'TH' ? holiday.occasionTh : holiday.occasionEn}</span>
-                              {isPinned && (
-                                <span className="text-[9px] px-1 py-0.2 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-bold">
-                                  📌 ปักหมุด
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-lg bg-rose-600 dark:bg-rose-700 text-white font-mono font-bold flex flex-col items-center justify-center shrink-0 shadow-2xs">
+                              <span className="text-[10px] uppercase">{dayMeta.monthNameEn}</span>
+                              <span className="text-base leading-none">{holiday.date}</span>
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                                <span className="truncate">
+                                  {language === 'TH' ? holiday.occasionTh : holiday.occasionEn}
                                 </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                              {language === 'TH' ? `วัน${holiday.dayOfWeekTh}` : holiday.dayOfWeek} &bull; {holiday.occasionEn}
+                                {isPinned && (
+                                  <span className="text-[9px] px-1 py-0.2 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-bold">
+                                    ปักหมุด
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                {language === 'TH' ? `วัน${dayMeta.dayOfWeekTh}` : dayMeta.dayOfWeek} &bull;{' '}
+                                {holiday.occasionEn}
+                              </div>
                             </div>
                           </div>
-                        </div>
 
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60">
-                            #{holiday.no}
-                          </span>
-                          {isAdmin && isPinned && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleDeleteHoliday(holiday.no);
-                              }}
-                              className="p-1 rounded text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
-                              title="ลบการปักหมุด"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                          {isAdmin && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => openEditHolidayModal(holiday)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-[#1E60D5] hover:bg-blue-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                                title={language === 'TH' ? 'แก้ไขวันหยุด' : 'Edit'}
+                              >
+                                <Edit className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(isConfirming ? null : holiday.id)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                                title={language === 'TH' ? 'ลบวันหยุด' : 'Delete'}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           )}
                         </div>
+
+                        {isConfirming && isAdmin && (
+                          <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 flex items-center justify-between gap-2 text-[11px]">
+                            <span className="font-semibold text-rose-700 dark:text-rose-300 truncate">
+                              {language === 'TH' ? 'ยืนยันลบวันหยุดนี้?' : 'Delete this holiday?'}
+                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
+                              >
+                                {language === 'TH' ? 'ยกเลิก' : 'Cancel'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteHoliday(holiday)}
+                                className="px-2 py-0.5 rounded bg-rose-600 text-white font-bold cursor-pointer"
+                              >
+                                {language === 'TH' ? 'ลบ' : 'Delete'}
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -1282,12 +1866,88 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               </div>
             ) : (
               <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between">
-                <span>{language === 'TH' ? `เดือน ${selectedMonth.nameTh} ไม่มีวันหยุดบริษัท` : `No company holidays in ${selectedMonth.nameEn}`}</span>
-                <span className="text-emerald-700 dark:text-emerald-400 font-mono text-[11px] font-semibold">Working Month</span>
+                <span>
+                  {language === 'TH'
+                    ? `เดือน ${selectedMonth.nameTh} ไม่มีวันหยุดบริษัท`
+                    : `No company holidays in ${selectedMonth.nameEn}`}
+                </span>
+                <span className="text-emerald-700 dark:text-emerald-400 font-mono text-[11px] font-semibold">
+                  Working Month
+                </span>
               </div>
             )}
 
-            {/* Scheduled Corporate AC Cleanings in Selected Month */}
+            {/* Footer Section B: Non-overlapping Thai Public Holidays in Selected Month */}
+            {selectedMonthThaiHolidays.length > 0 && (
+              <div className="p-4 sm:p-5 border-t border-violet-100 dark:border-violet-900/50 bg-violet-50/35 dark:bg-violet-950/20 space-y-2.5">
+                <div className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-violet-600"></span>
+                    <span>
+                      {language === 'TH'
+                        ? `วันหยุดสำคัญตามปฏิทินไทยในเดือน ${selectedMonth.nameTh} (ไม่ซ้ำกับวันหยุดบริษัท):`
+                        : `Major Thai Public Holidays in ${selectedMonth.nameEn} (Non-overlapping):`}
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-mono font-bold text-violet-700 dark:text-violet-300">
+                    {selectedMonthThaiHolidays.length} {language === 'TH' ? 'วัน' : 'days'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {selectedMonthThaiHolidays.map((th) => {
+                    const dayMeta = getDayOfWeekMeta(th.year, th.month, th.date);
+                    return (
+                      <div
+                        key={`th-${th.year}-${th.month}-${th.date}`}
+                        className="p-3 rounded-xl bg-white dark:bg-slate-800 border border-violet-200 dark:border-violet-900/60 flex items-center justify-between gap-2.5 shadow-2xs"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-lg bg-violet-600 dark:bg-violet-700 text-white font-mono font-bold flex flex-col items-center justify-center shrink-0 shadow-2xs">
+                            <span className="text-[10px] uppercase">{dayMeta.monthNameEn}</span>
+                            <span className="text-base leading-none">{th.date}</span>
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              {language === 'TH' ? th.occasionTh : th.occasionEn}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              {language === 'TH' ? `วัน${dayMeta.dayOfWeekTh}` : dayMeta.dayOfWeek} &bull;{' '}
+                              {th.occasionEn}
+                            </div>
+                          </div>
+                        </div>
+
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openCreateHolidayModal({
+                                year: th.year,
+                                month: th.month,
+                                date: th.date,
+                                occasionTh: th.occasionTh,
+                                occasionEn: th.occasionEn
+                              })
+                            }
+                            className="px-2.5 py-1 rounded-lg bg-violet-50 dark:bg-violet-950/60 hover:bg-violet-100 dark:hover:bg-violet-900/60 border border-violet-200 dark:border-violet-800 text-[11px] font-semibold text-violet-700 dark:text-violet-300 shrink-0 cursor-pointer"
+                            title={
+                              language === 'TH'
+                                ? 'เพิ่มวันนี้เป็นวันหยุดของบริษัท'
+                                : 'Add as Company Holiday'
+                            }
+                          >
+                            {language === 'TH' ? '+ ใช้เป็นวันหยุดบริษัท' : '+ Set Company'}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Footer Section C: Scheduled Corporate AC Cleanings in Selected Month */}
             {selectedMonthAcBookings.length > 0 && (
               <div className="p-4 sm:p-5 border-t border-cyan-100 dark:border-cyan-900/50 bg-cyan-50/40 dark:bg-cyan-950/20 space-y-2.5">
                 <div className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center justify-between gap-2">
@@ -1331,17 +1991,17 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className={`w-10 h-10 rounded-lg text-white font-mono font-bold flex flex-col items-center justify-center shrink-0 shadow-2xs ${
-                            isDueSoon ? 'bg-amber-600' : 'bg-cyan-600 dark:bg-cyan-700'
-                          }`}>
+                          <div
+                            className={`w-10 h-10 rounded-lg text-white font-mono font-bold flex flex-col items-center justify-center shrink-0 shadow-2xs ${
+                              isDueSoon ? 'bg-amber-600' : 'bg-cyan-600 dark:bg-cyan-700'
+                            }`}
+                          >
                             <span className="text-[10px] uppercase">{selectedMonth.shortEn}</span>
                             <span className="text-base leading-none">{dayNum}</span>
                           </div>
                           <div className="min-w-0">
                             <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
-                              <span className="truncate">
-                                {language === 'TH' ? ac.roomTh : ac.roomEn}
-                              </span>
+                              <span className="truncate">{language === 'TH' ? ac.roomTh : ac.roomEn}</span>
                               {isDueSoon && (
                                 <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/70 text-amber-800 dark:text-amber-200 font-bold">
                                   <BellRing className="w-2.5 h-2.5" />
@@ -1384,24 +2044,25 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
       )}
 
-      {/* 5. VIEW B: 12-MONTH FULL OVERVIEW */}
+      {/* 7. VIEW B: 12-MONTH FULL OVERVIEW */}
       {viewMode === 'yearly' && (
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-6">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                {language === 'TH' ? 'ปฏิทิน 12 เดือนประจำปี 2026 (Annual Overview Sheet)' : 'Annual 12-Month Calendar 2026'}
+                {language === 'TH'
+                  ? `ปฏิทิน 12 เดือนประจำปี ${selectedYear} (Annual Overview Sheet)`
+                  : `Annual 12-Month Calendar ${selectedYear}`}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {language === 'TH' ? 'คลิกที่เดือนใดก็ได้เพื่อเปิดดูแบบละเอียด' : 'Click on any month to view detailed breakdown'}
               </p>
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-              12 Months &bull; {holidays.length} Holidays
+              12 Months &bull; {yearCompanyHolidays.length} Company &bull; {nonOverlappingThaiHolidays.length} Thai
             </div>
           </div>
 
-          {/* 12-month Grid: 4 columns x 3 rows */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {activeYearMonths.map((month) => {
               const isSelected = selectedMonthIndex === month.monthIndex;
@@ -1415,10 +2076,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   }}
                   className={`
                     rounded-xl border p-2.5 transition-all cursor-pointer bg-white dark:bg-slate-800/90 hover:shadow-md
-                    ${isSelected ? 'border-[#1E60D5] dark:border-blue-500 ring-2 ring-blue-200 dark:ring-blue-800' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'}
+                    ${
+                      isSelected
+                        ? 'border-[#1E60D5] dark:border-blue-500 ring-2 ring-blue-200 dark:ring-blue-800'
+                        : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                    }
                   `}
                 >
-                  {/* Month header pill */}
                   <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-100 dark:border-slate-700">
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-bold text-slate-900 dark:text-white">
@@ -1434,7 +2098,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     )}
                   </div>
 
-                  {/* Days header row (Sun-Sat) */}
                   <div className="grid grid-cols-7 gap-0.5 text-center text-[9px] font-bold mb-1">
                     <span className="py-0.5 rounded-xs bg-amber-100 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300">Sun</span>
                     <span className="py-0.5 rounded-xs bg-blue-50 dark:bg-blue-950/40 text-[#1E60D5] dark:text-blue-300">Mon</span>
@@ -1445,10 +2108,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     <span className="py-0.5 rounded-xs bg-amber-100 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300">Sat</span>
                   </div>
 
-                  {/* Compact Days Grid */}
-                  <div className="grid grid-cols-7 gap-0.5">
-                    {renderMonthDaysGrid(month, true)}
-                  </div>
+                  <div className="grid grid-cols-7 gap-0.5">{renderMonthDaysGrid(month, true)}</div>
                 </div>
               );
             })}
@@ -1456,36 +2116,48 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
       )}
 
-      {/* 6. OFFICIAL HOLIDAY TABLE */}
+      {/* 8. COMPANY HOLIDAYS MANAGEMENT TABLE */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
           <div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <span>{language === 'TH' ? 'ตารางวันหยุดบริษัทประจำปี 2026' : 'Company Holidays Schedule 2026'}</span>
+              <span>
+                {language === 'TH'
+                  ? `ตารางวันหยุดบริษัทประจำปี ${selectedYear}`
+                  : `Company Holidays Schedule ${selectedYear}`}
+              </span>
               <span className="text-xs font-mono px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 font-bold">
-                {holidays.length} Days
+                {yearCompanyHolidays.length} Days
               </span>
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {language === 'TH' ? 'อ้างอิงตามประกาศบริษัท ฉี เซิง คอนซัลติ้ง จำกัด' : 'According to official QI SHENG CONSULTING CO.,LTD. calendar notice'}
+              {language === 'TH'
+                ? 'อ้างอิงตามประกาศบริษัท ฉี เซิง คอนซัลติ้ง จำกัด (ผู้ดูแลระบบสามารถเพิ่ม แก้ไข หรือลบวันหยุดขององค์กรได้โดยตรง)'
+                : 'QI SHENG CONSULTING CO.,LTD. Corporate Holidays (Admins can add, edit, or delete directly)'}
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {isAdmin && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  handleResetHolidays();
-                }}
-                className="text-xs px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition-colors cursor-pointer"
-                title="รีเซ็ตเป็นวันหยุดมาตรฐาน 14 วัน"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>{language === 'TH' ? 'รีเซ็ตวันหยุด' : 'Reset Holidays'}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => openCreateHolidayModal()}
+                  className="text-xs px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{language === 'TH' ? 'เพิ่มวันหยุด' : 'Add Holiday'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetHolidays}
+                  className="text-xs px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition-colors cursor-pointer"
+                  title="รีเซ็ตเป็นวันหยุดมาตรฐาน 14 วัน"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{language === 'TH' ? 'รีเซ็ตวันหยุด' : 'Reset'}</span>
+                </button>
+              </>
             )}
             <div className="text-xs text-slate-400 dark:text-slate-500 font-mono">
               {language === 'TH' ? 'คลิกที่แถวเพื่อไปยังเดือนนั้น' : 'Click row to jump to month'}
@@ -1493,98 +2165,242 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
         </div>
 
-        {/* Responsive Table */}
         <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-semibold border-b border-slate-200 dark:border-slate-700 uppercase text-[11px] font-mono">
-              <tr>
-                <th className="py-3 px-3 text-center">No.</th>
-                <th className="py-3 px-3">Date</th>
-                <th className="py-3 px-3">Day</th>
-                <th className="py-3 px-3">Month</th>
-                <th className="py-3 px-4">Occasion (ภาษาอังกฤษ)</th>
-                <th className="py-3 px-4">วันหยุดเนื่องในโอกาส (ภาษาไทย)</th>
-                <th className="py-3 px-3 text-center">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
-              {holidays.map((holiday) => {
-                const isPinned = (holiday as { isPinnedCustom?: boolean })?.isPinnedCustom;
-                return (
-                  <tr
-                    key={holiday.no}
-                    onClick={() => {
-                      setSelectedMonthIndex(holiday.month - 1);
-                      setViewMode('monthly');
-                    }}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer group"
-                  >
-                    <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-400 dark:text-slate-500 group-hover:text-[#1E60D5] dark:group-hover:text-blue-400">
-                      {holiday.no})
-                    </td>
-                    <td className="py-2.5 px-3 font-mono font-bold text-rose-700 dark:text-rose-400">
-                      <span className="px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/60">
-                        {holiday.date}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 font-medium text-slate-600 dark:text-slate-300">
-                      {holiday.dayOfWeek}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono font-bold text-[#1E60D5] dark:text-blue-400">
-                      {holiday.monthNameEn}
-                    </td>
-                    <td className="py-2.5 px-4 font-medium text-slate-700 dark:text-slate-300">
-                      {holiday.occasionEn}
-                    </td>
-                    <td className="py-2.5 px-4 font-medium text-slate-900 dark:text-white">
-                      <div className="flex items-center gap-1.5">
-                        <span>{holiday.occasionTh}</span>
-                        {isPinned && (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-bold shrink-0">
-                            📌 ปักหมุด
+          {yearCompanyHolidays.length > 0 ? (
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-semibold border-b border-slate-200 dark:border-slate-700 uppercase text-[11px] font-mono">
+                <tr>
+                  <th className="py-3 px-3 text-center">No.</th>
+                  <th className="py-3 px-3">Date</th>
+                  <th className="py-3 px-3">Day</th>
+                  <th className="py-3 px-3">Month</th>
+                  <th className="py-3 px-4">Occasion (ภาษาอังกฤษ)</th>
+                  <th className="py-3 px-4">วันหยุดเนื่องในโอกาส (ภาษาไทย)</th>
+                  <th className="py-3 px-3 text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
+                {yearCompanyHolidays.map((holiday, idx) => {
+                  const dayMeta = getDayOfWeekMeta(holiday.year, holiday.month, holiday.date);
+                  const isPinned = Boolean(holiday.isPinnedCustom);
+                  const isConfirming = confirmDeleteId === holiday.id;
+                  return (
+                    <React.Fragment key={holiday.id}>
+                      <tr
+                        onClick={() => {
+                          setSelectedMonthIndex(holiday.month - 1);
+                          setViewMode('monthly');
+                        }}
+                        className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer group"
+                      >
+                        <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-400 dark:text-slate-500 group-hover:text-[#1E60D5] dark:group-hover:text-blue-400">
+                          {idx + 1})
+                        </td>
+                        <td className="py-2.5 px-3 font-mono font-bold text-rose-700 dark:text-rose-400">
+                          <span className="px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/60">
+                            {holiday.date}
                           </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-3 text-center">
-                      <div className="flex items-center justify-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setSelectedMonthIndex(holiday.month - 1);
-                            setViewMode('monthly');
-                          }}
-                          className="text-[10px] text-[#1E60D5] dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/60 font-semibold px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/60 transition-colors cursor-pointer"
-                        >
-                          {language === 'TH' ? 'ดูเดือนนี้' : 'View'}
-                        </button>
-                        {isAdmin && isPinned && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              handleDeleteHoliday(holiday.no);
-                            }}
-                            className="p-1 rounded text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
-                            title="ลบวันหยุดนี้"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                        </td>
+                        <td className="py-2.5 px-3 font-medium text-slate-600 dark:text-slate-300">
+                          {language === 'TH' ? dayMeta.dayOfWeekTh : dayMeta.dayOfWeek}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono font-bold text-[#1E60D5] dark:text-blue-400">
+                          {dayMeta.monthNameEn}
+                        </td>
+                        <td className="py-2.5 px-4 font-medium text-slate-700 dark:text-slate-300">
+                          {holiday.occasionEn}
+                        </td>
+                        <td className="py-2.5 px-4 font-medium text-slate-900 dark:text-white">
+                          <div className="flex items-center gap-1.5">
+                            <span>{holiday.occasionTh}</span>
+                            {isPinned && (
+                              <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-bold shrink-0">
+                                ปักหมุด
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-center">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedMonthIndex(holiday.month - 1);
+                                setViewMode('monthly');
+                              }}
+                              className="text-[10px] text-[#1E60D5] dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/60 font-semibold px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/60 transition-colors cursor-pointer"
+                            >
+                              {language === 'TH' ? 'ดูเดือนนี้' : 'View'}
+                            </button>
+                            {isAdmin && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openEditHolidayModal(holiday);
+                                  }}
+                                  className="p-1 rounded text-slate-400 hover:text-[#1E60D5] transition-colors cursor-pointer"
+                                  title={language === 'TH' ? 'แก้ไขวันหยุดนี้' : 'Edit holiday'}
+                                >
+                                  <Edit className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setConfirmDeleteId(isConfirming ? null : holiday.id);
+                                  }}
+                                  className="p-1 rounded text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
+                                  title={language === 'TH' ? 'ลบวันหยุดนี้' : 'Delete holiday'}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                      {isConfirming && isAdmin && (
+                        <tr className="bg-rose-50/70 dark:bg-rose-950/30">
+                          <td colSpan={7} className="px-4 py-2.5">
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                                {language === 'TH'
+                                  ? `ยืนยันลบวันหยุด "${holiday.occasionTh}" (${holiday.date} ${dayMeta.monthNameTh} ${holiday.year}) ใช่หรือไม่?`
+                                  : `Delete "${holiday.occasionEn}" (${holiday.date} ${dayMeta.monthNameEn} ${holiday.year})?`}
+                              </span>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="px-3 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+                                >
+                                  {language === 'TH' ? 'ยกเลิก' : 'Cancel'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteHoliday(holiday)}
+                                  className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                                >
+                                  {language === 'TH' ? 'ยืนยันลบ' : 'Confirm Delete'}
+                                </button>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          ) : (
+            <div className="py-8 px-4 text-center text-xs text-slate-500 dark:text-slate-400 space-y-2.5">
+              <p>
+                {language === 'TH'
+                  ? `ยังไม่มีวันหยุดองค์กรที่กำหนดไว้สำหรับปี ${selectedYear} (สามารถเพิ่มได้ภายหลัง — วันหยุดสำคัญตามปฏิทินไทยยังคงแสดงตามปกติ)`
+                  : `No company holidays configured for ${selectedYear} yet (can be added later — major Thai public holidays remain displayed).`}
+              </p>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => openCreateHolidayModal()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{language === 'TH' ? `เพิ่มวันหยุดองค์กรปี ${selectedYear}` : `Add Holiday for ${selectedYear}`}</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* 7. Working & Holiday Statistics Bar */}
+      {/* 9. Real Thai Public Holidays Summary (Non-overlapping with Company Holidays) */}
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div>
+            <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Flag className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+              <span>
+                {language === 'TH'
+                  ? `วันหยุดสำคัญตามปฏิทินประเทศไทย ประจำปี ${selectedYear} (เฉพาะที่ไม่ทับกับวันหยุดองค์กร)`
+                  : `Major Thai Public Holidays ${selectedYear} (Non-overlapping with Company Holidays)`}
+              </span>
+              <span className="text-xs font-mono px-2 py-0.5 rounded bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/60 font-bold">
+                {nonOverlappingThaiHolidays.length} Days
+              </span>
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              {language === 'TH'
+                ? 'แสดงวันหยุดราชการ/วันหยุดนักขัตฤกษ์หลักของไทยอัตโนมัติ โดยซ่อนวันที่มีวันหยุดของบริษัทอยู่แล้วเพื่อไม่ให้ซ้ำซ้อน'
+                : 'Displays major Thai public holidays while automatically hiding dates already designated as company holidays'}
+            </p>
+          </div>
+        </div>
+
+        {nonOverlappingThaiHolidays.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {nonOverlappingThaiHolidays.map((th) => {
+              const dayMeta = getDayOfWeekMeta(th.year, th.month, th.date);
+              return (
+                <div
+                  key={`summary-th-${th.year}-${th.month}-${th.date}`}
+                  onClick={() => {
+                    setSelectedMonthIndex(th.month - 1);
+                    setViewMode('monthly');
+                  }}
+                  className="p-3 rounded-xl bg-violet-50/40 dark:bg-violet-950/20 border border-violet-200/80 dark:border-violet-900/60 hover:border-violet-400 transition-colors flex items-center justify-between gap-2.5 cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-10 h-10 rounded-lg bg-violet-600 dark:bg-violet-700 text-white font-mono font-bold flex flex-col items-center justify-center shrink-0">
+                      <span className="text-[9px] uppercase leading-none">{dayMeta.monthNameEn}</span>
+                      <span className="text-sm leading-none mt-0.5">{th.date}</span>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                        {language === 'TH' ? th.occasionTh : th.occasionEn}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {language === 'TH' ? `วัน${dayMeta.dayOfWeekTh}` : dayMeta.dayOfWeek} &bull; {th.occasionEn}
+                      </div>
+                    </div>
+                  </div>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openCreateHolidayModal({
+                          year: th.year,
+                          month: th.month,
+                          date: th.date,
+                          occasionTh: th.occasionTh,
+                          occasionEn: th.occasionEn
+                        });
+                      }}
+                      className="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-violet-200 dark:border-violet-800 text-[10px] font-bold text-violet-700 dark:text-violet-300 hover:bg-violet-100 shrink-0 cursor-pointer"
+                      title={language === 'TH' ? 'ตั้งเป็นวันหยุดองค์กร' : 'Convert to Company Holiday'}
+                    >
+                      + บริษัท
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="text-xs text-slate-500 dark:text-slate-400 py-3">
+            {language === 'TH'
+              ? `วันหยุดสำคัญของไทยทั้งหมดในปี ${selectedYear} ถูกรวมอยู่ในวันหยุดบริษัทแล้ว หรือยังไม่มีข้อมูลปีนี้`
+              : `All major Thai public holidays in ${selectedYear} are covered by company holidays.`}
+          </div>
+        )}
+      </div>
+
+      {/* 10. Working & Holiday Statistics Bar */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-between">
           <div>
@@ -1592,7 +2408,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               {language === 'TH' ? 'วันทำงานทั้งหมด' : 'Total Working Days'}
             </div>
             <div className="text-lg sm:text-xl font-bold text-slate-800 dark:text-slate-100 font-mono mt-0.5">
-              {CALENDAR_STATS.totalDays - holidays.length - CALENDAR_STATS.weeklyHolidays} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">{language === 'TH' ? 'วัน' : 'days'}</span>
+              {Math.max(0, yearCounts.totalDays - yearCompanyHolidays.length - yearCounts.weeklyHolidays)}{' '}
+              <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                {language === 'TH' ? 'วัน' : 'days'}
+              </span>
             </div>
           </div>
           <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-center text-emerald-700 dark:text-emerald-400 text-xs font-bold font-mono">
@@ -1606,7 +2425,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               {language === 'TH' ? 'วันหยุดบริษัท' : 'Company Holidays'}
             </div>
             <div className="text-lg sm:text-xl font-bold text-rose-600 dark:text-rose-400 font-mono mt-0.5">
-              {holidays.length} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">{language === 'TH' ? 'วัน' : 'days'}</span>
+              {yearCompanyHolidays.length}{' '}
+              <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                {language === 'TH' ? 'วัน' : 'days'}
+              </span>
             </div>
           </div>
           <div className="w-8 h-8 rounded-lg bg-rose-600 dark:bg-rose-700 text-white flex items-center justify-center text-xs font-bold shadow-2xs">
@@ -1617,14 +2439,17 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-between">
           <div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-              {language === 'TH' ? 'วันหยุดสุดสัปดาห์' : 'Weekly Holidays (Sat-Sun)'}
+              {language === 'TH' ? 'วันหยุดไทย (ไม่ซ้ำ)' : 'Thai Holidays'}
             </div>
-            <div className="text-lg sm:text-xl font-bold text-amber-600 dark:text-amber-400 font-mono mt-0.5">
-              {CALENDAR_STATS.weeklyHolidays} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">{language === 'TH' ? 'วัน' : 'days'}</span>
+            <div className="text-lg sm:text-xl font-bold text-violet-600 dark:text-violet-400 font-mono mt-0.5">
+              {nonOverlappingThaiHolidays.length}{' '}
+              <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                {language === 'TH' ? 'วัน' : 'days'}
+              </span>
             </div>
           </div>
-          <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/60 flex items-center justify-center text-amber-700 dark:text-amber-400 text-xs font-bold font-mono">
-            52w
+          <div className="w-8 h-8 rounded-lg bg-violet-50 dark:bg-violet-950/60 border border-violet-200 dark:border-violet-800/60 flex items-center justify-center text-violet-700 dark:text-violet-400 text-xs font-bold font-mono">
+            TH
           </div>
         </div>
 
@@ -1634,11 +2459,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               {language === 'TH' ? 'รวมจำนวนวันในปี' : 'Total Days in Year'}
             </div>
             <div className="text-lg sm:text-xl font-bold text-[#1E60D5] dark:text-blue-400 font-mono mt-0.5">
-              {CALENDAR_STATS.totalDays} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">{language === 'TH' ? 'วัน' : 'days'}</span>
+              {yearCounts.totalDays}{' '}
+              <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                {language === 'TH' ? 'วัน' : 'days'}
+              </span>
             </div>
           </div>
           <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/60 flex items-center justify-center text-[#1E60D5] dark:text-blue-400 text-xs font-bold font-mono">
-            2026
+            {selectedYear}
           </div>
         </div>
       </div>

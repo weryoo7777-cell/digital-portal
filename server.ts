@@ -393,6 +393,67 @@ app.post('/api/air-conditioners/reset', (req, res) => {
   res.json({ success: true, airConditioners: reset });
 });
 
+// 8.4. Corporate Company Holidays Endpoints (Synced across all machines)
+app.get('/api/holidays', (req, res) => {
+  const companyHolidays = centralStore.getCompanyHolidays();
+  res.json({ success: true, companyHolidays, holidays: companyHolidays });
+});
+
+app.post('/api/holidays', (req, res) => {
+  const body = req.body;
+  if (body && Array.isArray(body.holidays)) {
+    const updated = centralStore.setCompanyHolidays(body.holidays);
+    return res.json({ success: true, companyHolidays: updated, holidays: updated });
+  }
+  const year = Number(body?.year) || 2026;
+  const month = Number(body?.month);
+  const date = Number(body?.date);
+  const occasionTh = String(body?.occasionTh || '').trim();
+  const maxDay = month >= 1 && month <= 12 ? new Date(year, month, 0).getDate() : 31;
+
+  if (!month || month < 1 || month > 12 || !date || date < 1 || date > maxDay || !occasionTh) {
+    return res.status(400).json({ error: 'Valid year, month, date, and holiday name are required' });
+  }
+
+  const result = centralStore.saveCompanyHoliday({
+    ...body,
+    year,
+    month,
+    date,
+    occasionTh
+  });
+
+  if (result.status === 'duplicate_date') {
+    return res.status(409).json({
+      success: false,
+      code: 'DUPLICATE_HOLIDAY_DATE',
+      error: `วันที่ ${date}/${month}/${year} มีวันหยุดองค์กร "${result.existing.occasionTh}" อยู่แล้ว ไม่สามารถซ้ำซ้อนกันได้`
+    });
+  }
+
+  res.json({ success: true, holiday: result.holiday, companyHolidays: result.holidays, holidays: result.holidays });
+});
+
+const handleDeleteCompanyHoliday = (req: express.Request, res: express.Response) => {
+  const id = req.params.id || req.body?.id;
+  if (!id) {
+    return res.status(400).json({ error: 'Holiday ID is required' });
+  }
+  const updated = centralStore.deleteCompanyHoliday(id);
+  if (!updated) {
+    return res.status(404).json({ error: 'Holiday not found' });
+  }
+  res.json({ success: true, id, companyHolidays: updated, holidays: updated });
+};
+
+app.post('/api/holidays/delete', handleDeleteCompanyHoliday);
+app.delete('/api/holidays/:id', handleDeleteCompanyHoliday);
+
+app.post('/api/holidays/reset', (req, res) => {
+  const reset = centralStore.resetCompanyHolidays();
+  res.json({ success: true, companyHolidays: reset, holidays: reset });
+});
+
 // 8.5. Qisheng Group Affiliates Endpoints (Persisted in data/affiliates.json)
 app.get('/api/affiliates', (req, res) => {
   const affiliates = centralStore.getAffiliates();

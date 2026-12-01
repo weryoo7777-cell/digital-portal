@@ -47,6 +47,15 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
     return list.sort((a, b) => (b.issueDate || '').localeCompare(a.issueDate || ''));
   }, [vendor.quotations]);
 
+  useEffect(() => {
+    centralSyncService.syncNow();
+  }, [vendor.id]);
+
+  const hasLocalOnlyQuotation = useMemo(
+    () => quotations.some((q) => q.isLocalOnly || (q.fileUrl && q.fileUrl.startsWith('data:'))),
+    [quotations]
+  );
+
   const [blobUrlMap, setBlobUrlMap] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -228,6 +237,7 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
           fileUrl: uploaded.fileUrl,
           fileName: uploaded.fileName,
           fileMimeType: uploaded.fileMimeType,
+          isLocalOnly: uploaded.isLocalOnly,
           updatedAt: today
         };
 
@@ -363,6 +373,7 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
       let finalFileUrl = existingFileUrl;
       let finalFileName = existingFileName;
       let finalFileMimeType = existingFileMimeType;
+      let finalIsLocalOnly = editingQuotation?.isLocalOnly;
 
       if (selectedFile) {
         const uploaded = await centralSyncService.uploadQuotationFile(selectedFile, {
@@ -372,6 +383,9 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
         finalFileUrl = uploaded.fileUrl;
         finalFileName = uploaded.fileName;
         finalFileMimeType = uploaded.fileMimeType;
+        finalIsLocalOnly = uploaded.isLocalOnly;
+      } else if (!finalFileUrl) {
+        finalIsLocalOnly = false;
       }
 
       const fallbackTitle =
@@ -394,6 +408,7 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
         fileUrl: finalFileUrl,
         fileName: finalFileName,
         fileMimeType: finalFileMimeType,
+        isLocalOnly: finalIsLocalOnly,
         externalUrl: normalizedExternalUrl || undefined,
         notes: formNotes.trim() || undefined,
         updatedAt: new Date().toISOString().split('T')[0]
@@ -812,6 +827,17 @@ export const VendorQuotationsModal: React.FC<VendorQuotationsModalProps> = ({
                 <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-300 text-xs flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{quickUploadError}</span>
+                </div>
+              )}
+
+              {hasLocalOnlyQuotation && (
+                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                  <span>
+                    {language === 'TH'
+                      ? 'ใบเสนอราคาบางฉบับถูกบันทึกไว้เฉพาะในเบราว์เซอร์เครื่องนี้ เนื่องจากลิงก์เว็บที่เปิดอยู่ไม่ได้เชื่อมต่อกับเซิร์ฟเวอร์กลาง (หากต้องการให้ขึ้นทุกเครื่อง กรุณาอัปโหลดผ่านเซิร์ฟเวอร์กลางหรือลิงก์ Shared App ที่อัปเดตแล้ว)'
+                      : 'Some quotations are stored only in this browser because the backend upload API was unavailable on this host. Upload through the central server to sync across all machines.'}
+                  </span>
                 </div>
               )}
 

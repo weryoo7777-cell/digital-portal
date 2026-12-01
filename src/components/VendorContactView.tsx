@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   BookUser, 
   Search, 
@@ -30,6 +30,7 @@ import {
 import { VendorContact, VendorCategory, VendorQuotation } from '../types';
 import { copyToClipboard } from '../utils/clipboard';
 import { VendorQuotationsModal } from './VendorQuotationsModal';
+import { centralSyncService } from '../services/centralSyncService';
 
 interface VendorContactViewProps {
   vendors: VendorContact[];
@@ -59,6 +60,10 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    centralSyncService.syncNow();
+  }, []);
 
   // Modal States
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -166,6 +171,7 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
       contractNumber: formContractNumber.trim() || undefined,
       notes: formNotes.trim() || undefined,
       isHotline24h: formIsHotline24h,
+      quotations: editingVendor?.quotations,
       updatedAt: new Date().toISOString().split('T')[0]
     };
 

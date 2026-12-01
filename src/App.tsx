@@ -20,7 +20,8 @@ import {
   NavTab,
   ActivityLogItem,
   AffiliateCompany,
-  AirConditionerAsset
+  AirConditionerAsset,
+  CompanyHoliday
 } from './types';
 import { centralSyncService } from './services/centralSyncService';
 import { detectClientMachineInfo, getOrCreateClientDeviceId } from './utils/clientMachineDetector';
@@ -33,6 +34,7 @@ import {
   getUpcomingAcReminders,
   getLocalTodayIso
 } from './data/airConditionerData';
+import { getDefaultCompanyHolidays } from './data/calendar2026Data';
 import { resolveAppIcon } from './utils/iconResolver';
 
 import { Sidebar } from './components/Sidebar';
@@ -425,6 +427,9 @@ export default function App() {
       if (data.airConditioners && Array.isArray(data.airConditioners)) {
         setAirConditioners(data.airConditioners);
       }
+      if (data.companyHolidays && Array.isArray(data.companyHolidays)) {
+        setCompanyHolidays(data.companyHolidays);
+      }
       if (data.activityLogs && Array.isArray(data.activityLogs)) {
         setActivityLogs(data.activityLogs);
         // Requirement #1: Filter central logs to ONLY those strictly belonging to this workstation/machine
@@ -779,19 +784,49 @@ export default function App() {
     await centralSyncService.resetVendors();
   };
 
+  const vendorContactsRef = useRef<VendorContact[]>(vendorContacts);
+  useEffect(() => {
+    vendorContactsRef.current = vendorContacts;
+  }, [vendorContacts]);
+
   const handleSaveVendorQuotation = async (vendorId: string, quotation: VendorQuotation) => {
     console.log('[Qisheng Portal] Saving quotation:', quotation.quotationNo || quotation.fileName, 'for vendor:', vendorId);
-    const updatedVendorFromServer = await centralSyncService.saveVendorQuotation(vendorId, quotation);
+    let updatedVendorFromServer: VendorContact | null = null;
+    try {
+      updatedVendorFromServer = await centralSyncService.saveVendorQuotation(vendorId, quotation);
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (/vendor not found/i.test(msg)) {
+        const targetVendor = vendorContactsRef.current.find((v) => v.id === vendorId);
+        if (targetVendor) {
+          const synced = await centralSyncService.saveVendor(targetVendor);
+          if (synced) {
+            updatedVendorFromServer = await centralSyncService.saveVendorQuotation(vendorId, quotation);
+          } else {
+            throw err;
+          }
+        } else {
+          throw err;
+        }
+      } else {
+        throw err;
+      }
+    }
+
     setVendorContacts((prev) => {
       const updated = prev.map((v) => {
         if (v.id !== vendorId) return v;
         if (updatedVendorFromServer) return updatedVendorFromServer;
         const current = Array.isArray(v.quotations) ? [...v.quotations] : [];
         const idx = current.findIndex((q) => q.id === quotation.id);
+        const normalizedQuotation: VendorQuotation = {
+          ...quotation,
+          isLocalOnly: quotation.isLocalOnly ?? Boolean(quotation.fileUrl?.startsWith('data:'))
+        };
         if (idx >= 0) {
-          current[idx] = quotation;
+          current[idx] = normalizedQuotation;
         } else {
-          current.unshift(quotation);
+          current.unshift(normalizedQuotation);
         }
         return { ...v, quotations: current, updatedAt: new Date().toISOString().split('T')[0] };
       });
@@ -912,6 +947,55 @@ export default function App() {
     } else {
       setAirConditioners(AIR_CONDITIONER_ASSETS);
     }
+  };
+
+  // Corporate Company Holidays with backend server persistence & cross-machine sync
+  const [companyHolidays, setCompanyHolidays] = useState<CompanyHoliday[]>(() => getDefaultCompanyHolidays());
+
+  const handleSaveCompanyHoliday = async (holiday: CompanyHoliday): Promise<CompanyHoliday[] | null> => {
+    const synced = await centralSyncService.saveCompanyHoliday(holiday);
+    if (synced) {
+      setCompanyHolidays(synced);
+      return synced;
+    }
+    setCompanyHolidays((prev) => {
+      const exists = prev.some((h) => h.id === holiday.id);
+      const next = exists ? prev.map((h) => (h.id === holiday.id ? holiday : h)) : [...prev, holiday];
+      return next.sort((a, b) => a.year - b.year || a.month - b.month || a.date - b.date);
+    });
+    return null;
+  };
+
+  const handleSaveAllCompanyHolidays = async (holidaysList: CompanyHoliday[]): Promise<CompanyHoliday[] | null> => {
+    const synced = await centralSyncService.saveAllCompanyHolidays(holidaysList);
+    if (synced) {
+      setCompanyHolidays(synced);
+      return synced;
+    }
+    const sorted = [...holidaysList].sort((a, b) => a.year - b.year || a.month - b.month || a.date - b.date);
+    setCompanyHolidays(sorted);
+    return null;
+  };
+
+  const handleDeleteCompanyHoliday = async (holidayId: string): Promise<CompanyHoliday[] | null> => {
+    const synced = await centralSyncService.deleteCompanyHoliday(holidayId);
+    if (synced) {
+      setCompanyHolidays(synced);
+      return synced;
+    }
+    setCompanyHolidays((prev) => prev.filter((h) => h.id !== holidayId));
+    return null;
+  };
+
+  const handleResetCompanyHolidays = async (): Promise<CompanyHoliday[] | null> => {
+    const synced = await centralSyncService.resetCompanyHolidays();
+    if (synced) {
+      setCompanyHolidays(synced);
+      return synced;
+    }
+    const defaults = getDefaultCompanyHolidays();
+    setCompanyHolidays(defaults);
+    return null;
   };
 
   const upcomingAcReminders = useMemo(
@@ -1739,6 +1823,11 @@ export default function App() {
               key="calendar"
               roomBookings={roomBookings}
               airConditionerBookings={airConditioners}
+              companyHolidays={companyHolidays}
+              onSaveCompanyHoliday={handleSaveCompanyHoliday}
+              onSaveAllCompanyHolidays={handleSaveAllCompanyHolidays}
+              onDeleteCompanyHoliday={handleDeleteCompanyHoliday}
+              onResetCompanyHolidays={handleResetCompanyHolidays}
               focusDateIso={calendarFocusDateIso}
               onOpenAirConditioners={() => handleTabChange('air-conditioners')}
               language={language}

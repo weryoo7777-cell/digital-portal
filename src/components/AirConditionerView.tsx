@@ -377,8 +377,8 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
         </div>
       )}
 
-      {/* KPI Summary Strip (5 metrics matching PDF & live booking state) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+      {/* KPI Summary Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {/* 1. Total */}
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-2">
           <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -436,23 +436,6 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
               : AIR_CONDITIONER_METADATA.upcomingNoteEn}
           </div>
         </div>
-
-        {/* 5. Quotation Total */}
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-2 sm:col-span-2 lg:col-span-1">
-          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            {language === 'TH'
-              ? 'บาท (ยอดรวมใบเสนอราคา คูลเซฟ)'
-              : 'THB (CoolSafe Quotation)'}
-          </div>
-          <div className="text-2xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white">
-            {AIR_CONDITIONER_METADATA.quotationTotalBaht}
-          </div>
-          <div className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-            {language === 'TH'
-              ? `เลขที่ ${AIR_CONDITIONER_METADATA.quotationNumber} (รวม ${AIR_CONDITIONER_METADATA.quotationUnitCount} เครื่อง)`
-              : `Ref ${AIR_CONDITIONER_METADATA.quotationNumber} (${AIR_CONDITIONER_METADATA.quotationUnitCount} units)`}
-          </div>
-        </div>
       </div>
 
       {/* Section 1: Latest Maintenance Status by Location */}
@@ -467,8 +450,8 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {language === 'TH'
-                  ? `ผู้ให้บริการ: ${AIR_CONDITIONER_METADATA.vendorNameTh} · แสดง ${filteredAssets.length} รายการ (${filteredUnitSum} เครื่อง) · รายการที่บุควันล้างจะแสดงในปฏิทินองค์กรอัตโนมัติ`
-                  : `Vendor: ${AIR_CONDITIONER_METADATA.vendorNameEn} · Showing ${filteredAssets.length} locations (${filteredUnitSum} units) · Scheduled bookings sync to Org Calendar`}
+                  ? `แสดง ${filteredAssets.length} รายการ (${filteredUnitSum} เครื่อง) · รายการที่บุควันล้างจะแสดงในปฏิทินองค์กรอัตโนมัติ`
+                  : `Showing ${filteredAssets.length} locations (${filteredUnitSum} units) · Scheduled bookings sync to Org Calendar`}
               </p>
             </div>
 
@@ -702,28 +685,6 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
                   );
                 })}
               </tbody>
-              <tfoot>
-                <tr className="bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100">
-                  <td colSpan={3} className="py-3 px-4">
-                    {language === 'TH'
-                      ? 'รวมเครื่องปรับอากาศทั้งหมดในระบบ'
-                      : 'Total Air Conditioners in System'}
-                  </td>
-                  <td className="py-3 px-4 text-right font-mono tabular-nums text-[#1E60D5] dark:text-blue-400 whitespace-nowrap">
-                    {filteredUnitSum} {language === 'TH' ? 'เครื่อง' : 'units'}
-                  </td>
-                  <td colSpan={3} className="py-3 px-4 text-slate-600 dark:text-slate-300 font-semibold">
-                    {language === 'TH'
-                      ? `ล้างเสร็จ ${kpiStats.completed} เครื่อง · นัดหมาย ${kpiStats.scheduled} เครื่อง · ${AIR_CONDITIONER_METADATA.vendorNameTh}`
-                      : `${kpiStats.completed} cleaned · ${kpiStats.scheduled} scheduled · ${AIR_CONDITIONER_METADATA.vendorNameEn}`}
-                  </td>
-                  <td className="py-3 px-4 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
-                    {language === 'TH'
-                      ? `ยอดรวม ${AIR_CONDITIONER_METADATA.quotationTotalBaht} บาท`
-                      : `Total ${AIR_CONDITIONER_METADATA.quotationTotalBaht} THB`}
-                  </td>
-                </tr>
-              </tfoot>
             </table>
           </div>
         ) : (
@@ -878,7 +839,7 @@ export const AirConditionerView: React.FC<AirConditionerViewProps> = ({
                   type="text"
                   value={bookingQuotationRef}
                   onChange={(e) => setBookingQuotationRef(e.target.value)}
-                  placeholder="เช่น QU-6911024"
+                  placeholder={language === 'TH' ? 'เช่น เลขที่เอกสารอ้างอิง (ถ้ามี)' : 'e.g. Reference No. (Optional)'}
                   className="w-full text-xs font-mono rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#1E60D5]"
                 />
               </div>

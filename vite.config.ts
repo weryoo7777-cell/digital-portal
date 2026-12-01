@@ -60,6 +60,9 @@ const corporateApiMiddleware = async (
 
         const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
         res.setHeader('Content-Type', 'application/json');
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
 
         const customClientIp = ((req.headers['x-client-ip'] as string) || '').trim();
         const rawForwarded = (req.headers['x-forwarded-for'] as string) || '';
@@ -309,6 +312,84 @@ const corporateApiMiddleware = async (
           const reset = centralStore.resetAirConditioners();
           res.statusCode = 200;
           return res.end(JSON.stringify({ success: true, airConditioners: reset }));
+        }
+
+        // 3.7.5 Corporate Company Holidays Endpoints
+        if (url.pathname === '/api/holidays') {
+          if (req.method === 'GET') {
+            const companyHolidays = centralStore.getCompanyHolidays();
+            res.statusCode = 200;
+            return res.end(JSON.stringify({ success: true, companyHolidays, holidays: companyHolidays }));
+          }
+          if (req.method === 'POST') {
+            const body = await parseBody(req);
+            if (body && Array.isArray(body.holidays)) {
+              const updated = centralStore.setCompanyHolidays(body.holidays);
+              res.statusCode = 200;
+              return res.end(JSON.stringify({ success: true, companyHolidays: updated, holidays: updated }));
+            }
+            const year = Number(body?.year) || 2026;
+            const month = Number(body?.month);
+            const date = Number(body?.date);
+            const occasionTh = String(body?.occasionTh || '').trim();
+            const maxDay = month >= 1 && month <= 12 ? new Date(year, month, 0).getDate() : 31;
+
+            if (!month || month < 1 || month > 12 || !date || date < 1 || date > maxDay || !occasionTh) {
+              res.statusCode = 400;
+              return res.end(JSON.stringify({ error: 'Valid year, month, date, and holiday name are required' }));
+            }
+
+            const result = centralStore.saveCompanyHoliday({
+              ...body,
+              year,
+              month,
+              date,
+              occasionTh
+            });
+            if (result.status === 'duplicate_date') {
+              res.statusCode = 409;
+              return res.end(JSON.stringify({
+                success: false,
+                code: 'DUPLICATE_HOLIDAY_DATE',
+                error: `วันที่ ${date}/${month}/${year} มีวันหยุดองค์กร "${result.existing.occasionTh}" อยู่แล้ว ไม่สามารถซ้ำซ้อนกันได้`
+              }));
+            }
+            res.statusCode = 200;
+            return res.end(JSON.stringify({ success: true, holiday: result.holiday, companyHolidays: result.holidays, holidays: result.holidays }));
+          }
+        }
+
+        if (url.pathname === '/api/holidays/delete' && req.method === 'POST') {
+          const body = await parseBody(req);
+          const id = body?.id;
+          if (!id) {
+            res.statusCode = 400;
+            return res.end(JSON.stringify({ error: 'Holiday ID is required' }));
+          }
+          const updated = centralStore.deleteCompanyHoliday(id);
+          if (!updated) {
+            res.statusCode = 404;
+            return res.end(JSON.stringify({ error: 'Holiday not found' }));
+          }
+          res.statusCode = 200;
+          return res.end(JSON.stringify({ success: true, id, companyHolidays: updated, holidays: updated }));
+        }
+
+        if (url.pathname.startsWith('/api/holidays/') && req.method === 'DELETE') {
+          const id = decodeURIComponent(url.pathname.slice('/api/holidays/'.length));
+          const updated = centralStore.deleteCompanyHoliday(id);
+          if (!updated) {
+            res.statusCode = 404;
+            return res.end(JSON.stringify({ error: 'Holiday not found' }));
+          }
+          res.statusCode = 200;
+          return res.end(JSON.stringify({ success: true, id, companyHolidays: updated, holidays: updated }));
+        }
+
+        if (url.pathname === '/api/holidays/reset' && req.method === 'POST') {
+          const reset = centralStore.resetCompanyHolidays();
+          res.statusCode = 200;
+          return res.end(JSON.stringify({ success: true, companyHolidays: reset, holidays: reset }));
         }
 
         // 3.8 Affiliates Endpoints

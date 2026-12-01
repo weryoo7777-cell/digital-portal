@@ -179,10 +179,12 @@ export interface PortalDataSyncResponse {
   latestAnnouncementUpdatedAt: number;
   lastAnnouncementAction?: 'create' | 'update' | 'delete' | 'init';
   serverTime: number;
+  lastModified?: number;
   version: number;
   vendorContacts?: VendorContact[];
   affiliates?: AffiliateCompany[];
   airConditioners?: AirConditionerAsset[];
+  companyHolidays?: CompanyHoliday[];
   deletedAppIds?: string[];
 }
 
@@ -232,6 +234,7 @@ export interface VendorQuotation {
   fileMimeType?: string;
   externalUrl?: string;
   notes?: string;
+  isLocalOnly?: boolean;
   updatedAt: string;
 }
 
@@ -303,6 +306,18 @@ export interface AirConditionerChecklistStep {
   titleEn: string;
   descriptionTh: string;
   descriptionEn: string;
+}
+
+export interface CompanyHoliday {
+  id: string;
+  year: number;
+  month: number; // 1-12
+  date: number; // 1-31
+  occasionTh: string;
+  occasionEn: string;
+  isCustom?: boolean;
+  isPinnedCustom?: boolean;
+  updatedAt?: string;
 }
 
 export type NavTab = 

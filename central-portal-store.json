@@ -1,5 +1,5 @@
 {
-  "version": 132,
+  "version": 134,
   "adminPin": "1111",
   "latestAnnouncementId": "",
   "latestAnnouncementUpdatedAt": 1792116948851,
@@ -403,13 +403,14 @@
       "unitCount": 1,
       "typeAndBtuTh": "แอร์แบบตั้งแขวน 18,000 BTU (1 ตัว)",
       "typeAndBtuEn": "Floor/Ceiling Suspended 18,000 BTU (1 unit)",
-      "status": "scheduled",
-      "statusLabelTh": "กำหนดการนัดหมายช่าง (ใบเสนอราคา QU-6911024)",
-      "statusLabelEn": "Technician Scheduled (Quotation QU-6911024)",
+      "status": "completed",
+      "statusLabelTh": "ล้างเรียบร้อยแล้ว (มาตรฐาน 8 ข้อ)",
+      "statusLabelEn": "Cleaned (8-Step Standard)",
       "serviceDateTh": "12/12/2026",
       "serviceDateEn": "12/12/2026",
       "scheduledDateIso": "2026-12-12",
-      "quotationRef": "QU-6911024"
+      "quotationRef": "QU-6911024",
+      "updatedAt": "2026-12-14"
     },
     {
       "id": "ac-4",
@@ -421,13 +422,14 @@
       "unitCount": 1,
       "typeAndBtuTh": "แอร์แบบตั้งแขวน 18,000 BTU (1 ตัว)",
       "typeAndBtuEn": "Floor/Ceiling Suspended 18,000 BTU (1 unit)",
-      "status": "scheduled",
-      "statusLabelTh": "กำหนดการนัดหมายช่าง (ใบเสนอราคา QU-6911024)",
-      "statusLabelEn": "Technician Scheduled (Quotation QU-6911024)",
+      "status": "completed",
+      "statusLabelTh": "ล้างเรียบร้อยแล้ว (มาตรฐาน 8 ข้อ)",
+      "statusLabelEn": "Cleaned (8-Step Standard)",
       "serviceDateTh": "12/12/2026",
       "serviceDateEn": "12/12/2026",
       "scheduledDateIso": "2026-12-12",
-      "quotationRef": "QU-6911024"
+      "quotationRef": "QU-6911024",
+      "updatedAt": "2026-12-14"
     },
     {
       "id": "ac-5",
@@ -494,7 +496,165 @@
       "serviceDateEn": "Cleaned Every 3 Months"
     }
   ],
+  "companyHolidays": [
+    {
+      "id": "hol-2026-1",
+      "year": 2026,
+      "month": 1,
+      "date": 1,
+      "occasionTh": "วันขึ้นปีใหม่",
+      "occasionEn": "New Year's Day",
+      "isCustom": false,
+      "isPinnedCustom": false
+    },
+    {
+      "id": "hol-2026-2",
+      "year": 2026,
+      "month": 1,
+      "date": 2,
+      "occasionTh": "วันขึ้นปีใหม่",
+      "occasionEn": "New Year's Day",
+      "isCustom": false,
+      "isPinnedCustom": false
+    },
+    {
+      "id": "hol-2026-3",
+      "year": 2026,
+      "month": 4,
+      "date": 13,
+      "occasionTh": "วันสงกรานต์",
+      "occasionEn": "Songkran Festival Day",
+      "isCustom": false,
+      "isPinnedCustom": false
+    },
+    {
+      "id": "hol-2026-4",
+      "year": 2026,
+      "month": 4,
+      "date": 14,
+      "occasionTh": "วันสงกรานต์",
+      "occasionEn": "Songkran Festival Day",
+      "isCustom": false,
+      "isPinnedCustom": false
+    },
+    {
+      "id": "hol-2026-5",
+      "year": 2026,
+      "month": 4,
+      "date": 15,
+      "occasionTh": "วันสงกรานต์",
+      "occasionEn": "Songkran Festival Day",
+      "isCustom": false,
+      "isPinnedCustom": false
+    },
+    {
+      "id": "hol-2026-6",
+      "year": 2026,
+      "month": 5,
+      "date": 1,
+      "occasionTh": "วันแรงงานแห่งชาติ",
+      "occasionEn": "National Labour Day",
+      "isCustom": false,
+      "isPinnedCustom": false
+    },
+    {
+      "id": "hol-2026-7",
+      "year": 2026,
+      "month": 8,
+      "date": 12,
+      "occasionTh": "วันแม่แห่งชาติ ร.9",
+      "occasionEn": "Her Majesty The Queen's BirthDay",
+      "isCustom": false,
+      "isPinnedCustom": false
+    },
+    {
+      "id": "hol-2026-8",
+      "year": 2026,
+      "month": 10,
+      "date": 1,
+      "occasionTh": "วันชาติจีน",
+      "occasionEn": "Chinese National Day",
+      "isCustom": false,
+      "isPinnedCustom": false
+    },
+    {
+      "id": "hol-2026-9",
+      "year": 2026,
+      "month": 10,
+      "date": 13,
+      "occasionTh": "วันคล้ายวันสวรรคต ร.9",
+      "occasionEn": "The date of the death of King Rama IX",
+      "isCustom": false,
+      "isPinnedCustom": false
+    },
+    {
+      "id": "hol-2026-10",
+      "year": 2026,
+      "month": 12,
+      "date": 7,
+      "occasionTh": "ชดเชย วันคล้ายวันเฉลิมพระชนมพรรษาฯ และวันชาติ และวันพ่อแห่งชาติ",
+      "occasionEn": "Father's Day (Observed)",
+      "isCustom": false,
+      "isPinnedCustom": false
+    },
+    {
+      "id": "hol-2026-11",
+      "year": 2026,
+      "month": 12,
+      "date": 28,
+      "occasionTh": "วันสิ้นปี",
+      "occasionEn": "New Year's Eve",
+      "isCustom": false,
+      "isPinnedCustom": false
+    },
+    {
+      "id": "hol-2026-12",
+      "year": 2026,
+      "month": 12,
+      "date": 29,
+      "occasionTh": "วันสิ้นปี",
+      "occasionEn": "New Year's Eve",
+      "isCustom": false,
+      "isPinnedCustom": false
+    },
+    {
+      "id": "hol-2026-13",
+      "year": 2026,
+      "month": 12,
+      "date": 30,
+      "occasionTh": "วันสิ้นปี",
+      "occasionEn": "New Year's Eve",
+      "isCustom": false,
+      "isPinnedCustom": false
+    },
+    {
+      "id": "hol-2026-14",
+      "year": 2026,
+      "month": 12,
+      "date": 31,
+      "occasionTh": "วันสิ้นปี",
+      "occasionEn": "New Year's Eve",
+      "isCustom": false,
+      "isPinnedCustom": false
+    }
+  ],
   "activityLogs": [
+    {
+      "id": "log-1797212262887-rs0rk",
+      "appId": "app-1791453119061",
+      "appName": "ProTrack",
+      "appNameTh": "ระบบติดตามการดำเนินโครงการ AI & IT",
+      "appUrl": "https://script.google.com/macros/s/AKfycbwO2uHhe_A3sqBD9yPCZwv2VBz2v18tuZidyiT9-qbr1eSuk7fFM0edPat_kglftcBz/exec",
+      "category": "it",
+      "deviceId": "dev-mwsn7p9g-wa6dnyd",
+      "clientIp": "192.168.7.128",
+      "workstationHostname": "QISHENG-128",
+      "userName": "General User",
+      "userRole": "user",
+      "timestamp": 1797212262887,
+      "status": "launched",
+      "action": "Launched Web Application"
+    },
     {
       "id": "log-1796033070017-zm2v1",
       "appId": "app-1791450581791",
@@ -1032,5 +1192,5 @@
       "action": "RouterOS Traffic Check"
     }
   ],
-  "lastModified": 1796096294002
+  "lastModified": 1797212955106
 }

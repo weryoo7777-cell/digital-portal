@@ -104,6 +104,14 @@ export const AffiliatesView: React.FC<AffiliatesViewProps> = ({
   const [formNotes, setFormNotes] = useState('');
   const [formError, setFormError] = useState('');
 
+  const handleCopyMapUrl = async (mapUrl: string, id: string) => {
+    const ok = await copyToClipboard(mapUrl);
+    if (ok) {
+      setCopiedKey(`map-${id}`);
+      setTimeout(() => setCopiedKey(null), 2000);
+    }
+  };
+
   const handleCopyAll = async (company: AffiliateCompany) => {
     const text = formatCompanyCopyText(
       {
@@ -378,17 +386,40 @@ export const AffiliatesView: React.FC<AffiliatesViewProps> = ({
                           </span>
                         )}
                         {company.mapUrl && normalizeExternalUrl(company.mapUrl) && (
-                          <a
-                            href={normalizeExternalUrl(company.mapUrl)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200/70 dark:border-rose-800/60 text-rose-600 dark:text-rose-300 text-[10px] font-semibold transition-colors"
-                            title={language === 'TH' ? 'เปิดแผนที่ Google Maps' : 'Open Google Maps'}
-                          >
-                            <MapPin className="w-2.5 h-2.5 shrink-0" />
-                            <span>{language === 'TH' ? 'แผนที่' : 'Map'}</span>
-                            <ExternalLink className="w-2.5 h-2.5 opacity-75 shrink-0" />
-                          </a>
+                          <span className="inline-flex items-center rounded-full bg-rose-50 dark:bg-rose-950/60 border border-rose-200/70 dark:border-rose-800/60 overflow-hidden shrink-0">
+                            <a
+                              href={normalizeExternalUrl(company.mapUrl)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-300 text-[10px] font-semibold transition-colors"
+                              title={language === 'TH' ? 'เปิดแผนที่ Google Maps' : 'Open Google Maps'}
+                            >
+                              <MapPin className="w-2.5 h-2.5 shrink-0" />
+                              <span>{language === 'TH' ? 'แผนที่' : 'Map'}</span>
+                              <ExternalLink className="w-2.5 h-2.5 opacity-75 shrink-0" />
+                            </a>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleCopyMapUrl(normalizeExternalUrl(company.mapUrl), company.id);
+                              }}
+                              className="inline-flex items-center gap-0.5 pl-1.5 pr-2 py-0.5 border-l border-rose-200/70 dark:border-rose-800/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-500 dark:text-rose-300 text-[10px] font-semibold transition-colors cursor-pointer"
+                              title={language === 'TH' ? 'คัดลอกลิ้งก์แผนที่' : 'Copy map link'}
+                            >
+                              {copiedKey === `map-${company.id}` ? (
+                                <>
+                                  <Check className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                  <span className="text-emerald-600 dark:text-emerald-400">
+                                    {language === 'TH' ? 'คัดลอกแล้ว' : 'Copied'}
+                                  </span>
+                                </>
+                              ) : (
+                                <Copy className="w-2.5 h-2.5 shrink-0" />
+                              )}
+                            </button>
+                          </span>
                         )}
                       </div>
                       <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">

@@ -16,10 +16,11 @@ import {
   X,
   AlertCircle,
   RotateCcw,
-  ShieldCheck
+  ShieldCheck,
+  ExternalLink
 } from 'lucide-react';
 import { AffiliateCompany } from '../types';
-import { copyToClipboard } from '../utils/clipboard';
+import { copyToClipboard, formatCompanyCopyText, normalizeExternalUrl } from '../utils/clipboard';
 import { INITIAL_AFFILIATES } from '../data/affiliatesData';
 import { centralSyncService } from '../services/centralSyncService';
 
@@ -97,15 +98,26 @@ export const AffiliatesView: React.FC<AffiliatesViewProps> = ({
   const [formWebsite, setFormWebsite] = useState('');
   const [formAddressTh, setFormAddressTh] = useState('');
   const [formAddressEn, setFormAddressEn] = useState('');
+  const [formMapUrl, setFormMapUrl] = useState('');
   const [formOperatingHours, setFormOperatingHours] = useState('');
   const [formIsHq, setFormIsHq] = useState(false);
   const [formNotes, setFormNotes] = useState('');
   const [formError, setFormError] = useState('');
 
-  const handleCopy = async (text: string, key: string) => {
+  const handleCopyAll = async (company: AffiliateCompany) => {
+    const text = formatCompanyCopyText(
+      {
+        name: language === 'TH' ? company.nameTh : (company.nameEn || company.nameTh),
+        taxId: company.taxId,
+        phone: company.phone,
+        email: company.email,
+        address: language === 'TH' ? company.addressTh : (company.addressEn || company.addressTh),
+      },
+      language
+    );
     const ok = await copyToClipboard(text);
     if (ok) {
-      setCopiedKey(key);
+      setCopiedKey(`all-${company.id}`);
       setTimeout(() => setCopiedKey(null), 2000);
     }
   };
@@ -123,6 +135,7 @@ export const AffiliatesView: React.FC<AffiliatesViewProps> = ({
     setFormWebsite('');
     setFormAddressTh('888/11 หมู่ 4 ต.มาบยางพร อ.ปลวกแดง จ.ระยอง 21140');
     setFormAddressEn('888/11 Moo 4, Mabyangporn, Pluakdaeng, Rayong 21140');
+    setFormMapUrl('');
     setFormOperatingHours('วันจันทร์ - ศุกร์ 08:00 - 17:00 น.');
     setFormIsHq(false);
     setFormNotes('');
@@ -143,6 +156,7 @@ export const AffiliatesView: React.FC<AffiliatesViewProps> = ({
     setFormWebsite(company.website || '');
     setFormAddressTh(company.addressTh);
     setFormAddressEn(company.addressEn || '');
+    setFormMapUrl(company.mapUrl || '');
     setFormOperatingHours(company.operatingHours || '');
     setFormIsHq(!!company.isHeadquarters);
     setFormNotes(company.notes || '');
@@ -166,18 +180,19 @@ export const AffiliatesView: React.FC<AffiliatesViewProps> = ({
       id: editingCompany ? editingCompany.id : `aff-${Date.now()}`,
       nameTh: formNameTh.trim(),
       nameEn: formNameEn.trim() || formNameTh.trim(),
-      shortCode: formShortCode.trim() || undefined,
+      shortCode: formShortCode.trim(),
       businessTypeTh: formBusinessTypeTh.trim() || '-',
       businessTypeEn: formBusinessTypeEn.trim() || formBusinessTypeTh.trim() || '-',
       taxId: formTaxId.trim(),
       phone: formPhone.trim(),
-      email: formEmail.trim() || undefined,
-      website: formWebsite.trim() || undefined,
+      email: formEmail.trim(),
+      website: formWebsite.trim() ? normalizeExternalUrl(formWebsite) : '',
       addressTh: formAddressTh.trim() || '-',
-      addressEn: formAddressEn.trim() || undefined,
-      operatingHours: formOperatingHours.trim() || undefined,
+      addressEn: formAddressEn.trim(),
+      mapUrl: formMapUrl.trim() ? normalizeExternalUrl(formMapUrl) : '',
+      operatingHours: formOperatingHours.trim(),
       isHeadquarters: formIsHq,
-      notes: formNotes.trim() || undefined,
+      notes: formNotes.trim(),
       updatedAt: new Date().toISOString().split('T')[0]
     };
 
@@ -256,6 +271,7 @@ export const AffiliatesView: React.FC<AffiliatesViewProps> = ({
       c.businessTypeEn.toLowerCase().includes(q) ||
       c.taxId.toLowerCase().includes(q) ||
       c.phone.toLowerCase().includes(q) ||
+      (c.email && c.email.toLowerCase().includes(q)) ||
       c.addressTh.toLowerCase().includes(q)
     );
   }, [affiliates, searchQuery]);
@@ -403,63 +419,21 @@ export const AffiliatesView: React.FC<AffiliatesViewProps> = ({
                 {/* Details List */}
                 <div className="space-y-2.5 text-xs">
                   {/* Tax ID */}
-                  <div className="flex items-center justify-between gap-2 py-1 border-b border-slate-100 dark:border-slate-800/80">
-                    <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
-                      <FileText className="w-3.5 h-3.5 text-[#1E60D5] dark:text-blue-400 shrink-0" />
-                      <span>{language === 'TH' ? 'เลขประจำตัวผู้เสียภาษี' : 'Tax ID'}:</span>
-                      <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
-                        {company.taxId}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(company.taxId, `tax-${company.id}`)}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/60 text-slate-600 dark:text-slate-300 hover:text-[#1E60D5] dark:hover:text-blue-400 text-[11px] font-semibold transition-colors cursor-pointer"
-                    >
-                      {copiedKey === `tax-${company.id}` ? (
-                        <>
-                          <Check className="w-3 h-3 text-emerald-500" />
-                          <span className="text-emerald-600 dark:text-emerald-400">
-                            {language === 'TH' ? 'คัดลอกแล้ว' : 'Copied'}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3 h-3" />
-                          <span>{language === 'TH' ? 'คัดลอก' : 'Copy'}</span>
-                        </>
-                      )}
-                    </button>
+                  <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400 py-1 border-b border-slate-100 dark:border-slate-800/80">
+                    <FileText className="w-3.5 h-3.5 text-[#1E60D5] dark:text-blue-400 shrink-0" />
+                    <span className="shrink-0">{language === 'TH' ? 'เลขประจำตัวผู้เสียภาษี' : 'Tax ID'}:</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
+                      {company.taxId}
+                    </span>
                   </div>
 
                   {/* Phone */}
-                  <div className="flex items-center justify-between gap-2 py-1 border-b border-slate-100 dark:border-slate-800/80">
-                    <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400 min-w-0">
-                      <Phone className="w-3.5 h-3.5 text-[#1E60D5] dark:text-blue-400 shrink-0" />
-                      <span className="shrink-0">{language === 'TH' ? 'โทรศัพท์' : 'Phone'}:</span>
-                      <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 truncate">
-                        {company.phone}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(company.phone, `phone-${company.id}`)}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/60 text-slate-600 dark:text-slate-300 hover:text-[#1E60D5] dark:hover:text-blue-400 text-[11px] font-semibold transition-colors shrink-0 cursor-pointer"
-                    >
-                      {copiedKey === `phone-${company.id}` ? (
-                        <>
-                          <Check className="w-3 h-3 text-emerald-500" />
-                          <span className="text-emerald-600 dark:text-emerald-400">
-                            {language === 'TH' ? 'คัดลอกแล้ว' : 'Copied'}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3 h-3" />
-                          <span>{language === 'TH' ? 'คัดลอก' : 'Copy'}</span>
-                        </>
-                      )}
-                    </button>
+                  <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400 py-1 border-b border-slate-100 dark:border-slate-800/80 min-w-0">
+                    <Phone className="w-3.5 h-3.5 text-[#1E60D5] dark:text-blue-400 shrink-0" />
+                    <span className="shrink-0">{language === 'TH' ? 'โทรศัพท์' : 'Phone'}:</span>
+                    <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      {company.phone}
+                    </span>
                   </div>
 
                   {/* Email */}
@@ -482,7 +456,7 @@ export const AffiliatesView: React.FC<AffiliatesViewProps> = ({
                       <Globe className="w-3.5 h-3.5 text-[#1E60D5] dark:text-blue-400 shrink-0" />
                       <span>{language === 'TH' ? 'เว็บไซต์' : 'Website'}:</span>
                       <a
-                        href={company.website}
+                        href={normalizeExternalUrl(company.website)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="font-medium text-[#1E60D5] dark:text-blue-400 hover:underline truncate"
@@ -512,11 +486,51 @@ export const AffiliatesView: React.FC<AffiliatesViewProps> = ({
                 </div>
               </div>
 
-              {company.notes && (
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
-                  {company.notes}
+              <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                {company.notes && (
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {company.notes}
+                  </div>
+                )}
+
+                {/* Card Action Bar: Copy All + Map Link */}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyAll(company)}
+                    className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                      copiedKey === `all-${company.id}`
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-blue-50/70 dark:bg-blue-950/40 hover:bg-[#1E60D5] border-blue-200/80 dark:border-blue-800/70 text-[#1E60D5] dark:text-blue-300 hover:text-white hover:border-[#1E60D5]'
+                    }`}
+                  >
+                    {copiedKey === `all-${company.id}` ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                        <span>{language === 'TH' ? 'คัดลอกทั้งหมดแล้ว' : 'Copied All'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5 shrink-0" />
+                        <span>{language === 'TH' ? 'คัดลอกทั้งหมด' : 'Copy All'}</span>
+                      </>
+                    )}
+                  </button>
+
+                  {company.mapUrl && normalizeExternalUrl(company.mapUrl) && (
+                    <a
+                      href={normalizeExternalUrl(company.mapUrl)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200/80 dark:border-rose-800/70 text-rose-600 dark:text-rose-300 text-xs font-semibold transition-colors shrink-0"
+                    >
+                      <MapPin className="w-3.5 h-3.5 shrink-0" />
+                      <span>{language === 'TH' ? 'เปิดแผนที่' : 'Map'}</span>
+                      <ExternalLink className="w-3 h-3 opacity-75 shrink-0" />
+                    </a>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
           ))}
         </div>
@@ -682,6 +696,19 @@ export const AffiliatesView: React.FC<AffiliatesViewProps> = ({
                     value={formAddressTh}
                     onChange={(e) => setFormAddressTh(e.target.value)}
                     placeholder="888/11 หมู่ 4 ต.มาบยางพร อ.ปลวกแดง จ.ระยอง 21140"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#1E60D5]"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    {language === 'TH' ? 'ลิ้งก์แผนที่ (Google Maps)' : 'Map Link (Google Maps)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={formMapUrl}
+                    onChange={(e) => setFormMapUrl(e.target.value)}
+                    placeholder="https://maps.app.goo.gl/..."
                     className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#1E60D5]"
                   />
                 </div>

@@ -245,11 +245,14 @@ export interface VendorContact {
   category: VendorCategory;
   serviceDescription: string;
   contactPerson?: string;
+  taxId?: string;
   phone: string;
   phoneSecondary?: string;
   email?: string;
   lineId?: string;
   website?: string;
+  address?: string;
+  mapUrl?: string;
   operatingHours?: string;
   contractNumber?: string;
   notes?: string;
@@ -271,6 +274,7 @@ export interface AffiliateCompany {
   website?: string;
   addressTh: string;
   addressEn?: string;
+  mapUrl?: string;
   operatingHours?: string;
   isHeadquarters?: boolean;
   notes?: string;

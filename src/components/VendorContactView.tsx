@@ -25,10 +25,12 @@ import {
   Network, 
   Wifi, 
   Wrench,
-  RotateCcw
+  RotateCcw,
+  MapPin,
+  ExternalLink
 } from 'lucide-react';
 import { VendorContact, VendorCategory, VendorQuotation } from '../types';
-import { copyToClipboard } from '../utils/clipboard';
+import { copyToClipboard, formatCompanyCopyText, normalizeExternalUrl } from '../utils/clipboard';
 import { VendorQuotationsModal } from './VendorQuotationsModal';
 import { centralSyncService } from '../services/centralSyncService';
 
@@ -77,11 +79,14 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
   const [formCategory, setFormCategory] = useState<VendorCategory>('accounting');
   const [formServiceDescription, setFormServiceDescription] = useState('');
   const [formContactPerson, setFormContactPerson] = useState('');
+  const [formTaxId, setFormTaxId] = useState('');
   const [formPhone, setFormPhone] = useState('');
   const [formPhoneSecondary, setFormPhoneSecondary] = useState('');
   const [formEmail, setFormEmail] = useState('');
   const [formLineId, setFormLineId] = useState('');
   const [formWebsite, setFormWebsite] = useState('');
+  const [formAddress, setFormAddress] = useState('');
+  const [formMapUrl, setFormMapUrl] = useState('');
   const [formOperatingHours, setFormOperatingHours] = useState('');
   const [formContractNumber, setFormContractNumber] = useState('');
   const [formNotes, setFormNotes] = useState('');
@@ -97,10 +102,23 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
     { id: 'facility', labelTh: 'อาคารสถานที่ & ซ่อมบำรุง', labelEn: 'Facilities & Maint.', icon: Wrench },
   ];
 
-  const handleCopy = async (text: string, key: string) => {
+  const handleCopyAll = async (vendor: VendorContact) => {
+    const phones = [vendor.phone?.trim(), vendor.phoneSecondary?.trim()]
+      .filter(Boolean)
+      .join(' / ');
+    const text = formatCompanyCopyText(
+      {
+        name: language === 'EN' && vendor.nameEn ? vendor.nameEn : vendor.name,
+        taxId: vendor.taxId,
+        phone: phones,
+        email: vendor.email,
+        address: vendor.address,
+      },
+      language
+    );
     const success = await copyToClipboard(text);
     if (success) {
-      setCopiedKey(key);
+      setCopiedKey(`all-${vendor.id}`);
       setTimeout(() => {
         setCopiedKey(null);
       }, 2000);
@@ -114,11 +132,14 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
     setFormCategory('accounting');
     setFormServiceDescription('');
     setFormContactPerson('');
+    setFormTaxId('');
     setFormPhone('');
     setFormPhoneSecondary('');
     setFormEmail('');
     setFormLineId('');
     setFormWebsite('');
+    setFormAddress('');
+    setFormMapUrl('');
     setFormOperatingHours('วันจันทร์ - ศุกร์ 08:30 - 17:30 น.');
     setFormContractNumber('');
     setFormNotes('');
@@ -134,11 +155,14 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
     setFormCategory(vendor.category);
     setFormServiceDescription(vendor.serviceDescription);
     setFormContactPerson(vendor.contactPerson || '');
+    setFormTaxId(vendor.taxId || '');
     setFormPhone(vendor.phone);
     setFormPhoneSecondary(vendor.phoneSecondary || '');
     setFormEmail(vendor.email || '');
     setFormLineId(vendor.lineId || '');
     setFormWebsite(vendor.website || '');
+    setFormAddress(vendor.address || '');
+    setFormMapUrl(vendor.mapUrl || '');
     setFormOperatingHours(vendor.operatingHours || '');
     setFormContractNumber(vendor.contractNumber || '');
     setFormNotes(vendor.notes || '');
@@ -158,18 +182,21 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
     const vendorData: VendorContact = {
       id: editingVendor ? editingVendor.id : `ven-${Date.now()}`,
       name: formName.trim(),
-      nameEn: formNameEn.trim() || undefined,
+      nameEn: formNameEn.trim(),
       category: formCategory,
       serviceDescription: formServiceDescription.trim(),
-      contactPerson: formContactPerson.trim() || undefined,
+      contactPerson: formContactPerson.trim(),
+      taxId: formTaxId.trim(),
       phone: formPhone.trim(),
-      phoneSecondary: formPhoneSecondary.trim() || undefined,
-      email: formEmail.trim() || undefined,
-      lineId: formLineId.trim() || undefined,
-      website: formWebsite.trim() || undefined,
-      operatingHours: formOperatingHours.trim() || undefined,
-      contractNumber: formContractNumber.trim() || undefined,
-      notes: formNotes.trim() || undefined,
+      phoneSecondary: formPhoneSecondary.trim(),
+      email: formEmail.trim(),
+      lineId: formLineId.trim(),
+      website: formWebsite.trim() ? normalizeExternalUrl(formWebsite) : '',
+      address: formAddress.trim(),
+      mapUrl: formMapUrl.trim() ? normalizeExternalUrl(formMapUrl) : '',
+      operatingHours: formOperatingHours.trim(),
+      contractNumber: formContractNumber.trim(),
+      notes: formNotes.trim(),
       isHotline24h: formIsHotline24h,
       quotations: editingVendor?.quotations,
       updatedAt: new Date().toISOString().split('T')[0]
@@ -197,8 +224,10 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
         v.phone.toLowerCase().includes(q) ||
         (v.phoneSecondary && v.phoneSecondary.toLowerCase().includes(q)) ||
         (v.contactPerson && v.contactPerson.toLowerCase().includes(q)) ||
+        (v.taxId && v.taxId.toLowerCase().includes(q)) ||
         (v.email && v.email.toLowerCase().includes(q)) ||
         (v.lineId && v.lineId.toLowerCase().includes(q)) ||
+        (v.address && v.address.toLowerCase().includes(q)) ||
         (v.notes && v.notes.toLowerCase().includes(q)) ||
         (v.contractNumber && v.contractNumber.toLowerCase().includes(q));
 
@@ -438,121 +467,104 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
 
                   {/* Contact Details List */}
                   <div className="mt-3.5 space-y-2 text-xs">
-                    {/* Primary Phone */}
-                    <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <PhoneCall className="w-3.5 h-3.5 text-[#1E60D5] dark:text-blue-400 shrink-0" />
-                        <a 
-                          href={`tel:${vendor.phone.replace(/[^0-9]/g, '')}`} 
-                          className="font-mono font-bold text-slate-900 dark:text-white hover:underline truncate"
-                        >
-                          {vendor.phone}
-                        </a>
+                    {/* Tax ID */}
+                    {vendor.taxId && (
+                      <div className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 min-w-0">
+                        <FileText className="w-3.5 h-3.5 text-[#1E60D5] dark:text-blue-400 shrink-0" />
+                        <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                          {language === 'TH' ? 'เลขภาษี:' : 'Tax ID:'}
+                        </span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white truncate">
+                          {vendor.taxId}
+                        </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          handleCopy(vendor.phone, `phone-${vendor.id}`);
-                        }}
-                        className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                        title={language === 'TH' ? 'คัดลอกเบอร์โทร' : 'Copy Phone'}
+                    )}
+
+                    {/* Primary Phone */}
+                    <div className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 min-w-0">
+                      <PhoneCall className="w-3.5 h-3.5 text-[#1E60D5] dark:text-blue-400 shrink-0" />
+                      <a 
+                        href={`tel:${vendor.phone.replace(/[^0-9]/g, '')}`} 
+                        className="font-mono font-bold text-slate-900 dark:text-white hover:underline truncate"
                       >
-                        {copiedKey === `phone-${vendor.id}` ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
+                        {vendor.phone}
+                      </a>
                     </div>
 
                     {/* Secondary Phone if available */}
                     {vendor.phoneSecondary && (
-                      <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50/60 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <a 
-                            href={`tel:${vendor.phoneSecondary.replace(/[^0-9]/g, '')}`} 
-                            className="font-mono font-semibold text-slate-700 dark:text-slate-300 hover:underline truncate"
-                          >
-                            {vendor.phoneSecondary}
-                          </a>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            handleCopy(vendor.phoneSecondary!, `phone2-${vendor.id}`);
-                          }}
-                          className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                          title="Copy Secondary Phone"
+                      <div className="flex items-center gap-2 p-2 rounded-xl bg-slate-50/60 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60 min-w-0">
+                        <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <a 
+                          href={`tel:${vendor.phoneSecondary.replace(/[^0-9]/g, '')}`} 
+                          className="font-mono font-semibold text-slate-700 dark:text-slate-300 hover:underline truncate"
                         >
-                          {copiedKey === `phone2-${vendor.id}` ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
+                          {vendor.phoneSecondary}
+                        </a>
                       </div>
                     )}
 
                     {/* Email */}
                     {vendor.email && (
-                      <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <Mail className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          <a 
-                            href={`mailto:${vendor.email}`} 
-                            className="text-slate-800 dark:text-slate-200 hover:underline truncate text-[11px] font-mono"
-                          >
-                            {vendor.email}
-                          </a>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            handleCopy(vendor.email!, `email-${vendor.id}`);
-                          }}
-                          className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                          title="Copy Email"
+                      <div className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 min-w-0">
+                        <Mail className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <a 
+                          href={`mailto:${vendor.email}`} 
+                          className="text-slate-800 dark:text-slate-200 hover:underline truncate text-[11px] font-mono"
                         >
-                          {copiedKey === `email-${vendor.id}` ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
+                          {vendor.email}
+                        </a>
                       </div>
                     )}
 
-                    {/* Line ID / Website */}
-                    <div className="flex items-center gap-2 pt-1 text-[11px] text-slate-500">
-                      {vendor.lineId && (
-                        <div className="flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-lg border border-emerald-200/60 text-emerald-700 dark:text-emerald-300">
-                          <MessageSquare className="w-3 h-3" />
-                          <span>Line: {vendor.lineId}</span>
-                        </div>
-                      )}
-                      {vendor.website && (
-                        <a 
-                          href={vendor.website} 
-                          target="_blank" 
-                          rel="noreferrer"
-                          className="flex items-center gap-1 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded-lg border border-blue-200/60 text-[#1E60D5] dark:text-blue-300 hover:underline"
-                        >
-                          <Globe className="w-3 h-3" />
-                          <span>Website</span>
-                        </a>
-                      )}
-                    </div>
+                    {/* Address */}
+                    {vendor.address && (
+                      <div className="flex items-start gap-2 p-2 rounded-xl bg-slate-50/60 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60">
+                        <MapPin className="w-3.5 h-3.5 text-[#1E60D5] dark:text-blue-400 shrink-0 mt-0.5" />
+                        <span className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
+                          {vendor.address}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Line ID / Website / Map Link */}
+                    {(vendor.lineId || vendor.website || (vendor.mapUrl && normalizeExternalUrl(vendor.mapUrl))) && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-slate-500">
+                        {vendor.lineId && (
+                          <div className="flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-lg border border-emerald-200/60 text-emerald-700 dark:text-emerald-300">
+                            <MessageSquare className="w-3 h-3" />
+                            <span>Line: {vendor.lineId}</span>
+                          </div>
+                        )}
+                        {vendor.website && normalizeExternalUrl(vendor.website) && (
+                          <a 
+                            href={normalizeExternalUrl(vendor.website)} 
+                            target="_blank" 
+                            rel="noopener noreferrer"
+                            className="flex items-center gap-1 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded-lg border border-blue-200/60 text-[#1E60D5] dark:text-blue-300 hover:underline"
+                          >
+                            <Globe className="w-3 h-3" />
+                            <span>Website</span>
+                          </a>
+                        )}
+                        {vendor.mapUrl && normalizeExternalUrl(vendor.mapUrl) && (
+                          <a 
+                            href={normalizeExternalUrl(vendor.mapUrl)} 
+                            target="_blank" 
+                            rel="noopener noreferrer"
+                            className="flex items-center gap-1 bg-rose-50 dark:bg-rose-950/60 px-2 py-0.5 rounded-lg border border-rose-200/60 dark:border-rose-800/60 text-rose-600 dark:text-rose-300 hover:underline font-medium"
+                          >
+                            <MapPin className="w-3 h-3" />
+                            <span>{language === 'TH' ? 'เปิดแผนที่' : 'Map'}</span>
+                            <ExternalLink className="w-2.5 h-2.5 opacity-75" />
+                          </a>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {/* Bottom Footer: Operating Hours, Contract info & Quotations Button (Option A) */}
+                {/* Bottom Footer: Operating Hours, Contract info, Copy All & Quotations Button */}
                 <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-400 dark:text-slate-500 space-y-2">
                   {(vendor.operatingHours || vendor.contractNumber) && (
                     <div className="space-y-1">
@@ -570,6 +582,32 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
                       )}
                     </div>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleCopyAll(vendor);
+                    }}
+                    className={`w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                      copiedKey === `all-${vendor.id}`
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-blue-50/70 dark:bg-blue-950/40 hover:bg-[#1E60D5] border-blue-200/80 dark:border-blue-800/70 text-[#1E60D5] dark:text-blue-300 hover:text-white hover:border-[#1E60D5]'
+                    }`}
+                  >
+                    {copiedKey === `all-${vendor.id}` ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                        <span>{language === 'TH' ? 'คัดลอกทั้งหมดแล้ว' : 'Copied All'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5 shrink-0" />
+                        <span>{language === 'TH' ? 'คัดลอกทั้งหมด' : 'Copy All'}</span>
+                      </>
+                    )}
+                  </button>
 
                   <button
                     type="button"
@@ -833,8 +871,22 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
                   />
                 </div>
 
+                {/* Tax ID */}
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    {language === 'TH' ? 'เลขประจำตัวผู้เสียภาษี' : 'Tax ID'}
+                  </label>
+                  <input
+                    type="text"
+                    value={formTaxId}
+                    onChange={(e) => setFormTaxId(e.target.value)}
+                    placeholder="เช่น 0105556105811"
+                    className="w-full text-xs font-mono rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 focus:outline-none focus:border-[#1E60D5]"
+                  />
+                </div>
+
                 {/* Contract Number */}
-                <div className="space-y-1 sm:col-span-2">
+                <div className="space-y-1">
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                     {language === 'TH' ? 'เลขที่สัญญา / หมายเลขอ้างอิง' : 'Contract Number / Customer Ref'}
                   </label>
@@ -843,6 +895,34 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
                     value={formContractNumber}
                     onChange={(e) => setFormContractNumber(e.target.value)}
                     placeholder="EXP-QS-2026-081"
+                    className="w-full text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 focus:outline-none focus:border-[#1E60D5]"
+                  />
+                </div>
+
+                {/* Address */}
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    {language === 'TH' ? 'ที่อยู่บริษัท / ร้านค้า' : 'Address'}
+                  </label>
+                  <input
+                    type="text"
+                    value={formAddress}
+                    onChange={(e) => setFormAddress(e.target.value)}
+                    placeholder="เช่น 888/11 หมู่ 4 ต.มาบยางพร อ.ปลวกแดง จ.ระยอง 21140"
+                    className="w-full text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 focus:outline-none focus:border-[#1E60D5]"
+                  />
+                </div>
+
+                {/* Map Link */}
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    {language === 'TH' ? 'ลิ้งก์แผนที่ (Google Maps)' : 'Map Link (Google Maps)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={formMapUrl}
+                    onChange={(e) => setFormMapUrl(e.target.value)}
+                    placeholder="https://maps.app.goo.gl/..."
                     className="w-full text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 focus:outline-none focus:border-[#1E60D5]"
                   />
                 </div>

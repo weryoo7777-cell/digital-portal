@@ -521,16 +521,42 @@ class CentralStoreManager {
     this.persistStore();
   }
 
+  private sanitizeVendor(vendor: VendorContact): VendorContact {
+    const cleaned: VendorContact = { ...vendor };
+    const optionalKeys: (keyof VendorContact)[] = [
+      'nameEn',
+      'contactPerson',
+      'taxId',
+      'phoneSecondary',
+      'email',
+      'lineId',
+      'website',
+      'address',
+      'mapUrl',
+      'operatingHours',
+      'contractNumber',
+      'notes'
+    ];
+    for (const key of optionalKeys) {
+      const val = cleaned[key];
+      if (typeof val === 'string' && val.trim() === '') {
+        delete cleaned[key];
+      }
+    }
+    return cleaned;
+  }
+
   public addVendor(vendor: VendorContact): VendorContact {
-    const existingIdx = this.store.vendorContacts.findIndex(v => v.id === vendor.id);
+    const sanitized = this.sanitizeVendor(vendor);
+    const existingIdx = this.store.vendorContacts.findIndex(v => v.id === sanitized.id);
     if (existingIdx >= 0) {
-      this.store.vendorContacts[existingIdx] = vendor;
+      this.store.vendorContacts[existingIdx] = sanitized;
     } else {
-      this.store.vendorContacts.unshift(vendor);
+      this.store.vendorContacts.unshift(sanitized);
     }
     this.store.version += 1;
     this.persistStore();
-    return vendor;
+    return sanitized;
   }
 
   public updateVendor(vendor: VendorContact): VendorContact | null {
@@ -539,11 +565,11 @@ class CentralStoreManager {
       return this.addVendor(vendor);
     }
     const existing = this.store.vendorContacts[idx];
-    this.store.vendorContacts[idx] = {
+    this.store.vendorContacts[idx] = this.sanitizeVendor({
       ...existing,
       ...vendor,
       quotations: vendor.quotations !== undefined ? vendor.quotations : existing.quotations
-    };
+    });
     this.store.version += 1;
     this.persistStore();
     return this.store.vendorContacts[idx];
@@ -671,17 +697,38 @@ class CentralStoreManager {
     return this.affiliates;
   }
 
+  private sanitizeAffiliate(company: AffiliateCompany): AffiliateCompany {
+    const cleaned: AffiliateCompany = { ...company };
+    const optionalKeys: (keyof AffiliateCompany)[] = [
+      'shortCode',
+      'email',
+      'website',
+      'addressEn',
+      'mapUrl',
+      'operatingHours',
+      'notes'
+    ];
+    for (const key of optionalKeys) {
+      const val = cleaned[key];
+      if (typeof val === 'string' && val.trim() === '') {
+        delete cleaned[key];
+      }
+    }
+    return cleaned;
+  }
+
   public addAffiliate(company: AffiliateCompany): AffiliateCompany {
-    const existingIdx = this.affiliates.findIndex(c => c.id === company.id);
+    const sanitized = this.sanitizeAffiliate(company);
+    const existingIdx = this.affiliates.findIndex(c => c.id === sanitized.id);
     if (existingIdx >= 0) {
-      this.affiliates[existingIdx] = company;
+      this.affiliates[existingIdx] = sanitized;
     } else {
-      this.affiliates.unshift(company);
+      this.affiliates.unshift(sanitized);
     }
     this.persistAffiliates(this.affiliates);
     this.store.version += 1;
     this.persistStore();
-    return company;
+    return sanitized;
   }
 
   public updateAffiliate(company: AffiliateCompany): AffiliateCompany | null {
@@ -689,7 +736,7 @@ class CentralStoreManager {
     if (idx === -1) {
       return this.addAffiliate(company);
     }
-    this.affiliates[idx] = { ...this.affiliates[idx], ...company };
+    this.affiliates[idx] = this.sanitizeAffiliate({ ...this.affiliates[idx], ...company });
     this.persistAffiliates(this.affiliates);
     this.store.version += 1;
     this.persistStore();

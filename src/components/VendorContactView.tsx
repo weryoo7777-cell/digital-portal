@@ -407,42 +407,84 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
                       )}
                     </div>
 
-                    {/* Admin Action Buttons (Edit / Delete) */}
-                    {isAdmin && (
-                      <div className="flex items-center gap-1 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            openEditModal(vendor);
-                          }}
-                          className="p-1 rounded-lg text-slate-400 hover:text-[#1E60D5] hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                          title={language === 'TH' ? 'แก้ไขข้อมูล' : 'Edit'}
-                        >
-                          <Edit className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setVendorToDelete(vendor);
-                          }}
-                          className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                          title={language === 'TH' ? 'ลบข้อมูล' : 'Delete'}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    )}
+                    {/* Top-Right Actions: Compact Copy All + Admin Edit / Delete */}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleCopyAll(vendor);
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/60 text-slate-600 dark:text-slate-300 hover:text-[#1E60D5] dark:hover:text-blue-400 text-[11px] font-semibold transition-colors cursor-pointer"
+                        title={language === 'TH' ? 'คัดลอกข้อมูลทั้งหมด' : 'Copy all details'}
+                      >
+                        {copiedKey === `all-${vendor.id}` ? (
+                          <>
+                            <Check className="w-3 h-3 text-emerald-500" />
+                            <span className="text-emerald-600 dark:text-emerald-400">
+                              {language === 'TH' ? 'คัดลอกแล้ว' : 'Copied'}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" />
+                            <span>{language === 'TH' ? 'คัดลอก' : 'Copy'}</span>
+                          </>
+                        )}
+                      </button>
+
+                      {isAdmin && (
+                        <div className="flex items-center gap-0.5 opacity-80 group-hover:opacity-100 transition-opacity">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              openEditModal(vendor);
+                            }}
+                            className="p-1 rounded-lg text-slate-400 hover:text-[#1E60D5] hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            title={language === 'TH' ? 'แก้ไขข้อมูล' : 'Edit'}
+                          >
+                            <Edit className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setVendorToDelete(vendor);
+                            }}
+                            className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            title={language === 'TH' ? 'ลบข้อมูล' : 'Delete'}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
-                  {/* Company Name */}
+                  {/* Company Name + Map Link */}
                   <div className="space-y-0.5">
-                    <h3 className="font-extrabold text-base text-slate-900 dark:text-white leading-snug group-hover:text-[#1E60D5] transition-colors">
-                      {vendor.name}
-                    </h3>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-extrabold text-base text-slate-900 dark:text-white leading-snug group-hover:text-[#1E60D5] transition-colors">
+                        {vendor.name}
+                      </h3>
+                      {vendor.mapUrl && normalizeExternalUrl(vendor.mapUrl) && (
+                        <a
+                          href={normalizeExternalUrl(vendor.mapUrl)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200/70 dark:border-rose-800/60 text-rose-600 dark:text-rose-300 text-[10px] font-semibold transition-colors shrink-0"
+                          title={language === 'TH' ? 'เปิดแผนที่ Google Maps' : 'Open Google Maps'}
+                        >
+                          <MapPin className="w-2.5 h-2.5 shrink-0" />
+                          <span>{language === 'TH' ? 'แผนที่' : 'Map'}</span>
+                          <ExternalLink className="w-2.5 h-2.5 opacity-75 shrink-0" />
+                        </a>
+                      )}
+                    </div>
                     {vendor.nameEn && (
                       <p className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">
                         {vendor.nameEn}
@@ -527,8 +569,8 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
                       </div>
                     )}
 
-                    {/* Line ID / Website / Map Link */}
-                    {(vendor.lineId || vendor.website || (vendor.mapUrl && normalizeExternalUrl(vendor.mapUrl))) && (
+                    {/* Line ID / Website */}
+                    {(vendor.lineId || (vendor.website && normalizeExternalUrl(vendor.website))) && (
                       <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-slate-500">
                         {vendor.lineId && (
                           <div className="flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-lg border border-emerald-200/60 text-emerald-700 dark:text-emerald-300">
@@ -547,24 +589,12 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
                             <span>Website</span>
                           </a>
                         )}
-                        {vendor.mapUrl && normalizeExternalUrl(vendor.mapUrl) && (
-                          <a 
-                            href={normalizeExternalUrl(vendor.mapUrl)} 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            className="flex items-center gap-1 bg-rose-50 dark:bg-rose-950/60 px-2 py-0.5 rounded-lg border border-rose-200/60 dark:border-rose-800/60 text-rose-600 dark:text-rose-300 hover:underline font-medium"
-                          >
-                            <MapPin className="w-3 h-3" />
-                            <span>{language === 'TH' ? 'เปิดแผนที่' : 'Map'}</span>
-                            <ExternalLink className="w-2.5 h-2.5 opacity-75" />
-                          </a>
-                        )}
                       </div>
                     )}
                   </div>
                 </div>
 
-                {/* Bottom Footer: Operating Hours, Contract info, Copy All & Quotations Button */}
+                {/* Bottom Footer: Operating Hours, Contract info & Quotations Button */}
                 <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-400 dark:text-slate-500 space-y-2">
                   {(vendor.operatingHours || vendor.contractNumber) && (
                     <div className="space-y-1">
@@ -582,32 +612,6 @@ export const VendorContactView: React.FC<VendorContactViewProps> = ({
                       )}
                     </div>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      handleCopyAll(vendor);
-                    }}
-                    className={`w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
-                      copiedKey === `all-${vendor.id}`
-                        ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-blue-50/70 dark:bg-blue-950/40 hover:bg-[#1E60D5] border-blue-200/80 dark:border-blue-800/70 text-[#1E60D5] dark:text-blue-300 hover:text-white hover:border-[#1E60D5]'
-                    }`}
-                  >
-                    {copiedKey === `all-${vendor.id}` ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 shrink-0" />
-                        <span>{language === 'TH' ? 'คัดลอกทั้งหมดแล้ว' : 'Copied All'}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5 shrink-0" />
-                        <span>{language === 'TH' ? 'คัดลอกทั้งหมด' : 'Copy All'}</span>
-                      </>
-                    )}
-                  </button>
 
                   <button
                     type="button"

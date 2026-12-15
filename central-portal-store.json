@@ -1,5 +1,5 @@
 {
-  "version": 134,
+  "version": 136,
   "adminPin": "1111",
   "latestAnnouncementId": "",
   "latestAnnouncementUpdatedAt": 1792116948851,
@@ -1192,5 +1192,5 @@
       "action": "RouterOS Traffic Check"
     }
   ],
-  "lastModified": 1797212955106
+  "lastModified": 1797306723916
 }

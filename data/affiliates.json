@@ -14,7 +14,9 @@
     "operatingHours": "วันจันทร์ - ศุกร์ 08:00 - 17:00 น.",
     "isHeadquarters": true,
     "notes": "สำนักงานใหญ่กลุ่มบริษัท ฉี เซิง ให้บริการด้านบัญชี ภาษีอากร และที่ปรึกษาองค์กรครบวงจร",
-    "updatedAt": "2026-10-14"
+    "updatedAt": "2026-12-15",
+    "website": "",
+    "mapUrl": "https://maps.app.goo.gl/FF7JfE2jZSprccst9"
   },
   {
     "id": "aff-qs-boi",
@@ -31,6 +33,8 @@
     "operatingHours": "วันจันทร์ - ศุกร์ 08:00 - 17:00 น.",
     "isHeadquarters": false,
     "notes": "ดูแลงานยื่นขอรับการส่งเสริมการลงทุน BOI, สิทธิประโยชน์เครื่องจักร/วัตถุดิบ และระบบ e-MT / Single Window",
-    "updatedAt": "2026-10-14"
+    "updatedAt": "2026-12-15",
+    "website": "",
+    "mapUrl": "https://maps.app.goo.gl/FF7JfE2jZSprccst9"
   }
 ]

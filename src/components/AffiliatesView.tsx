@@ -116,6 +116,7 @@ export const AffiliatesView: React.FC<AffiliatesViewProps> = ({
     const text = formatCompanyCopyText(
       {
         name: language === 'TH' ? company.nameTh : (company.nameEn || company.nameTh),
+        isHeadquarters: company.isHeadquarters,
         taxId: company.taxId,
         phone: company.phone,
         email: company.email,

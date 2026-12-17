@@ -42,6 +42,7 @@ export const copyToClipboard = async (textToCopy: string): Promise<boolean> => {
 
 export interface CompanyCopyFields {
   name?: string;
+  isHeadquarters?: boolean;
   taxId?: string;
   phone?: string;
   email?: string;
@@ -69,7 +70,15 @@ export const formatCompanyCopyText = (
   const address = clean(fields.address);
 
   if (name) {
-    lines.push(`${language === 'TH' ? 'ชื่อบริษัท' : 'Company'}: ${name}`);
+    let displayName = name;
+    if (fields.isHeadquarters) {
+      if (language === 'TH' && !displayName.includes('สำนักงานใหญ่')) {
+        displayName = `${displayName} (สำนักงานใหญ่)`;
+      } else if (language === 'EN' && !/headquarters|head\s*office/i.test(displayName)) {
+        displayName = `${displayName} (Headquarters)`;
+      }
+    }
+    lines.push(`${language === 'TH' ? 'ชื่อบริษัท' : 'Company'}: ${displayName}`);
   }
   if (taxId) {
     lines.push(`${language === 'TH' ? 'เลขประจำตัวผู้เสียภาษี' : 'Tax ID'}: ${taxId}`);

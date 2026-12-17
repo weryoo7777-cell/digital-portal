@@ -1,5 +1,5 @@
 {
-  "version": 141,
+  "version": 142,
   "adminPin": "1111",
   "latestAnnouncementId": "",
   "latestAnnouncementUpdatedAt": 1792116948851,
@@ -326,7 +326,21 @@
       "website": "https://www.facebook.com/Allnew5454/#",
       "operatingHours": "วันจันทร์ - ศุกร์ 08:30 - 17:30 น.",
       "isHotline24h": false,
-      "updatedAt": "2026-12-17"
+      "updatedAt": "2026-12-17",
+      "quotations": [
+        {
+          "id": "quo-1797476370510-iwb2",
+          "quotationNo": "",
+          "title": "958083275_2580794329076469_2618698020193039622_n",
+          "issueDate": "2026-12-17",
+          "status": "pending",
+          "fileUrl": "/api/quotations/files/quo-1797476370405-u0zl6k.jpg",
+          "fileName": "958083275_2580794329076469_2618698020193039622_n.jpg",
+          "fileMimeType": "image/jpeg",
+          "isLocalOnly": false,
+          "updatedAt": "2026-12-17"
+        }
+      ]
     },
     {
       "id": "ven-1796024842445",
@@ -1205,5 +1219,5 @@
       "action": "RouterOS Traffic Check"
     }
   ],
-  "lastModified": 1797476243902
+  "lastModified": 1797476370413
 }

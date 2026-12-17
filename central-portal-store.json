@@ -1,5 +1,5 @@
 {
-  "version": 136,
+  "version": 141,
   "adminPin": "1111",
   "latestAnnouncementId": "",
   "latestAnnouncementUpdatedAt": 1792116948851,
@@ -315,6 +315,19 @@
   ],
   "announcements": [],
   "vendorContacts": [
+    {
+      "id": "ven-1797476244000",
+      "name": "ห้างหุ้นส่วนจำกัด เอ็นพีซี แอร์ เอ็นจิเนียริ่ง (1991)",
+      "category": "facility",
+      "serviceDescription": "รับเหมาระบบปรับอากาศ ซ่อมบำรุง ติดตั้ง",
+      "contactPerson": "-",
+      "phone": "083 454 6437",
+      "email": "allnew5454@gmail.com",
+      "website": "https://www.facebook.com/Allnew5454/#",
+      "operatingHours": "วันจันทร์ - ศุกร์ 08:30 - 17:30 น.",
+      "isHotline24h": false,
+      "updatedAt": "2026-12-17"
+    },
     {
       "id": "ven-1796024842445",
       "name": "เมย์ (คลูเซฟ แอร์บ้าน)",
@@ -1192,5 +1205,5 @@
       "action": "RouterOS Traffic Check"
     }
   ],
-  "lastModified": 1797306723916
+  "lastModified": 1797476243902
 }

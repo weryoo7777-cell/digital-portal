@@ -1,7 +1,7 @@
 [
   {
     "id": "aff-qisheng-consulting",
-    "nameTh": "บริษัท ฉี เซิง คอนซัลติ้ง จำกัด",
+    "nameTh": "บริษัท ฉี่ เชิง คอนซัลติ้ง จำกัด",
     "nameEn": "QI SHENG CONSULTING CO., LTD.",
     "shortCode": "QSC",
     "businessTypeTh": "ที่ปรึกษาธุรกิจ บัญชี ภาษี และบริหารจัดการองค์กร",
@@ -14,8 +14,7 @@
     "operatingHours": "วันจันทร์ - ศุกร์ 08:00 - 17:00 น.",
     "isHeadquarters": true,
     "notes": "สำนักงานใหญ่กลุ่มบริษัท ฉี เซิง ให้บริการด้านบัญชี ภาษีอากร และที่ปรึกษาองค์กรครบวงจร",
-    "updatedAt": "2026-12-15",
-    "website": "",
+    "updatedAt": "2026-12-17",
     "mapUrl": "https://maps.app.goo.gl/FF7JfE2jZSprccst9"
   },
   {
@@ -31,10 +30,9 @@
     "addressTh": "888/11 หมู่ 4 ต.มาบยางพร อ.ปลวกแดง จ.ระยอง 21140",
     "addressEn": "888/11 Moo 4, Mabyangporn, Pluakdaeng, Rayong 21140",
     "operatingHours": "วันจันทร์ - ศุกร์ 08:00 - 17:00 น.",
-    "isHeadquarters": false,
+    "isHeadquarters": true,
     "notes": "ดูแลงานยื่นขอรับการส่งเสริมการลงทุน BOI, สิทธิประโยชน์เครื่องจักร/วัตถุดิบ และระบบ e-MT / Single Window",
-    "updatedAt": "2026-12-15",
-    "website": "",
+    "updatedAt": "2026-12-17",
     "mapUrl": "https://maps.app.goo.gl/FF7JfE2jZSprccst9"
   }
 ]

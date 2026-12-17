@@ -1,5 +1,5 @@
 {
-  "version": 143,
+  "version": 145,
   "adminPin": "1111",
   "latestAnnouncementId": "",
   "latestAnnouncementUpdatedAt": 1792116948851,
@@ -328,6 +328,30 @@
       "isHotline24h": false,
       "updatedAt": "2026-12-17",
       "quotations": [
+        {
+          "id": "quo-1797480079023-9c1c",
+          "quotationNo": "",
+          "title": "958084982_1145541451426296_7878436597335582472_n",
+          "issueDate": "2026-12-17",
+          "status": "pending",
+          "fileUrl": "/api/quotations/files/quo-1797480078956-myzsx5.jpg",
+          "fileName": "958084982_1145541451426296_7878436597335582472_n.jpg",
+          "fileMimeType": "image/jpeg",
+          "isLocalOnly": false,
+          "updatedAt": "2026-12-17"
+        },
+        {
+          "id": "quo-1797480078949-uk3x",
+          "quotationNo": "",
+          "title": "958204028_1197053879509937_5202054947462998441_n",
+          "issueDate": "2026-12-17",
+          "status": "pending",
+          "fileUrl": "/api/quotations/files/quo-1797480078885-kmr9jm.jpg",
+          "fileName": "958204028_1197053879509937_5202054947462998441_n.jpg",
+          "fileMimeType": "image/jpeg",
+          "isLocalOnly": false,
+          "updatedAt": "2026-12-17"
+        },
         {
           "id": "quo-1797476370510-iwb2",
           "quotationNo": "",
@@ -1219,5 +1243,5 @@
       "action": "RouterOS Traffic Check"
     }
   ],
-  "lastModified": 1797476694004
+  "lastModified": 1797480078966
 }

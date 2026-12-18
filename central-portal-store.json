@@ -691,6 +691,22 @@
   ],
   "activityLogs": [
     {
+      "id": "log-1797212262887-rs0rk",
+      "appId": "app-1791453119061",
+      "appName": "ProTrack",
+      "appNameTh": "ระบบติดตามการดำเนินโครงการ AI & IT",
+      "appUrl": "https://protrack-tan.vercel.app/",
+      "category": "it",
+      "deviceId": "dev-mwsn7p9g-wa6dnyd",
+      "clientIp": "192.168.7.128",
+      "workstationHostname": "QISHENG-128",
+      "userName": "General User",
+      "userRole": "user",
+      "timestamp": 1797497723050,
+      "status": "launched",
+      "action": "Launched Web Application"
+    },
+    {
       "id": "log-1791943621604-84n4r",
       "appId": "app-1791450581791",
       "appName": "Book Cars",
@@ -719,22 +735,6 @@
       "userName": "System Administrator",
       "userRole": "admin",
       "timestamp": 1797476589133,
-      "status": "launched",
-      "action": "Launched Web Application"
-    },
-    {
-      "id": "log-1797212262887-rs0rk",
-      "appId": "app-1791453119061",
-      "appName": "ProTrack",
-      "appNameTh": "ระบบติดตามการดำเนินโครงการ AI & IT",
-      "appUrl": "https://script.google.com/macros/s/AKfycbwO2uHhe_A3sqBD9yPCZwv2VBz2v18tuZidyiT9-qbr1eSuk7fFM0edPat_kglftcBz/exec",
-      "category": "it",
-      "deviceId": "dev-mwsn7p9g-wa6dnyd",
-      "clientIp": "192.168.7.128",
-      "workstationHostname": "QISHENG-128",
-      "userName": "General User",
-      "userRole": "user",
-      "timestamp": 1797212262887,
       "status": "launched",
       "action": "Launched Web Application"
     },
@@ -1243,5 +1243,5 @@
       "action": "RouterOS Traffic Check"
     }
   ],
-  "lastModified": 1797480078966
+  "lastModified": 1797497723050
 }
